@@ -129,13 +129,10 @@ import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
 
-private enum class PlayerSheet { TRACKS, SPEED, ASPECT, SUBTITLE, SETTINGS }
-
 @Composable
 fun PlayerScreen(
     viewModel: PlayerViewModel,
     onBack: () -> Unit,
-    onOpenMediaInfo: () -> Unit = {},
 ) {
     val engine by viewModel.engine.collectAsState()
     // 剥离高频 positionMs / bufferedMs 避免每 300ms 触发根播放页重组
@@ -313,10 +310,10 @@ fun PlayerScreen(
         }
     }
 
-    // 返回键拦截：先关面板或拦截锁屏退出，避免误退播放页
+    // 返回键拦截：先退回播放设置主面板，再关面板或拦截锁屏退出
     BackHandler {
         when {
-            sheet == PlayerSheet.ASPECT || sheet == PlayerSheet.SUBTITLE -> sheet = PlayerSheet.SETTINGS
+            sheet?.isSettingsChild() == true -> sheet = PlayerSheet.SETTINGS
             sheet != null -> sheet = null
             viewModel.locked -> {
                 lockButtonVisible = true
@@ -785,87 +782,69 @@ fun PlayerScreen(
             )
         }
 
-        when (sheet) {
-            PlayerSheet.TRACKS -> TracksSheet(
-                audioTracks = state.audioTracks,
-                subtitleTracks = state.subtitleTracks,
-                selectedAudio = state.selectedAudioId,
-                selectedSubtitle = state.selectedSubtitleId,
-                subtitleDelayMs = state.subtitleDelayMs,
-                supportsDelay = state.supportsSubtitleDelay,
-                onSelectAudio = { viewModel.controller.selectAudio(it) },
-                onSelectSubtitle = { viewModel.controller.selectSubtitle(it) },
-                onDelayChange = { viewModel.controller.setSubtitleDelay(it) },
-                onImportSubtitle = { sub: SidecarSubtitle -> viewModel.controller.addExternalSubtitle(sub) },
-                onImportFailed = {
-                    scope.launch { snackbar.showSnackbar(context.getString(R.string.player_subtitle_import_failed)) }
-                },
-                onDismiss = { sheet = null },
-            )
-            PlayerSheet.SPEED -> SpeedSheet(
-                current = state.speed,
-                onSpeed = { viewModel.controller.setSpeed(it) },
-                onDismiss = { sheet = null },
-            )
-            PlayerSheet.ASPECT -> AspectSheet(
-                current = viewModel.aspectMode,
-                onSelect = {
-                    viewModel.setAspect(it)
-                    viewModel.resetZoom()
-                },
-                onDismiss = { sheet = null },
-            )
-            PlayerSheet.SUBTITLE -> SubtitleStyleSheet(
-                style = viewModel.subtitleStyle,
-                onChange = { viewModel.applySubtitleStyle(it) },
-                onDismiss = { sheet = null },
-            )
-            PlayerSheet.SETTINGS -> PlayerSettingsSheet(
-                engine = state.engine,
-                mpvAvailable = EngineAvailability.mpvAvailable,
-                mpvBlockedByUri = viewModel.controller.currentSource() is ContentUriSource,
-                aspectLabel = stringResource(viewModel.aspectMode.labelRes()),
-                rotationMode = viewModel.rotationMode,
-                onSwitchEngine = { target ->
-                    sheet = null
-                    if (target != state.engine) viewModel.switchEngine(target)
-                },
-                onAspect = { sheet = PlayerSheet.ASPECT },
-                onSubtitleStyle = { sheet = PlayerSheet.SUBTITLE },
-                onScreenshot = {
-                    sheet = null
-                    takeScreenshot()
-                },
-                onBackgroundAudio = {
-                    sheet = null
-                    ensureNotificationPermission()
-                    startBgAudioAndPause()
-                    scope.launch {
-                        snackbar.showSnackbar(context.getString(R.string.player_background_started))
-                    }
-                },
-                onPip = {
-                    sheet = null
-                    enterPipOrWarn()
-                },
-                onRotate = { mode ->
-                    viewModel.setRotation(mode)
-                    applyRotation(activity, mode)
-                },
-                onMediaInfo = {
-                    sheet = null
-                    onOpenMediaInfo()
-                },
-                onLock = {
-                    sheet = null
-                    viewModel.toggleLock()
-                    lockButtonVisible = true
-                    controlsVisible = false
-                },
-                onDismiss = { sheet = null },
-            )
-            null -> Unit
-        }
+        PlayerPanelOverlay(
+            sheet = sheet,
+            onSheetChange = { sheet = it },
+            audioTracks = state.audioTracks,
+            subtitleTracks = state.subtitleTracks,
+            selectedAudio = state.selectedAudioId,
+            selectedSubtitle = state.selectedSubtitleId,
+            subtitleDelayMs = state.subtitleDelayMs,
+            supportsDelay = state.supportsSubtitleDelay,
+            onSelectAudio = { viewModel.controller.selectAudio(it) },
+            onSelectSubtitle = { viewModel.controller.selectSubtitle(it) },
+            onDelayChange = { viewModel.controller.setSubtitleDelay(it) },
+            onImportSubtitle = { sub: SidecarSubtitle -> viewModel.controller.addExternalSubtitle(sub) },
+            onImportFailed = {
+                scope.launch { snackbar.showSnackbar(context.getString(R.string.player_subtitle_import_failed)) }
+            },
+            currentSpeed = state.speed,
+            onSpeed = { viewModel.controller.setSpeed(it) },
+            currentAspect = viewModel.aspectMode,
+            onSelectAspect = {
+                viewModel.setAspect(it)
+                viewModel.resetZoom()
+            },
+            subtitleStyle = viewModel.subtitleStyle,
+            onSubtitleStyleChange = { viewModel.applySubtitleStyle(it) },
+            engine = state.engine,
+            mpvAvailable = EngineAvailability.mpvAvailable,
+            mpvBlockedByUri = viewModel.controller.currentSource() is ContentUriSource,
+            rotationMode = viewModel.rotationMode,
+            mediaSource = viewModel.controller.currentSource(),
+            sourceKind = viewModel.sourceKind,
+            sourceKey = viewModel.activeKey,
+            sourceTitle = viewModel.activeTitle,
+            onSwitchEngine = { target ->
+                if (target != state.engine) viewModel.switchEngine(target)
+            },
+            onScreenshot = {
+                sheet = null
+                takeScreenshot()
+            },
+            onBackgroundAudio = {
+                sheet = null
+                ensureNotificationPermission()
+                startBgAudioAndPause()
+                scope.launch {
+                    snackbar.showSnackbar(context.getString(R.string.player_background_started))
+                }
+            },
+            onPip = {
+                sheet = null
+                enterPipOrWarn()
+            },
+            onRotate = { mode ->
+                viewModel.setRotation(mode)
+                applyRotation(activity, mode)
+            },
+            onLock = {
+                sheet = null
+                viewModel.toggleLock()
+                lockButtonVisible = true
+                controlsVisible = false
+            },
+        )
     }
 }
 

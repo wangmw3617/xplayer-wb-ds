@@ -46,12 +46,6 @@ import com.xplayer.app.data.local.HdrType
 import com.xplayer.app.data.media.MediaInfo
 import com.xplayer.app.data.media.MediaInfoProbe
 import com.xplayer.app.data.media.MediaTrackInfo
-import com.xplayer.app.data.scanner.SubtitleFinder
-import com.xplayer.app.data.source.ContentUriSource
-import com.xplayer.app.data.source.LocalFileSource
-import com.xplayer.app.data.source.MediaSource
-import com.xplayer.app.data.source.MediaUriResolver
-import com.xplayer.app.data.source.NetworkUrlSource
 import com.xplayer.app.ui.components.MicroBadge
 import com.xplayer.app.ui.components.SettingGroup
 import com.xplayer.app.ui.settings.SettingsPageScaffold
@@ -80,7 +74,7 @@ fun MediaInfoScreen(
     LaunchedEffect(sourceType, key, retryTick) {
         failed = false
         val result = withContext(Dispatchers.IO) {
-            val source = buildSource(context, sourceType, key, title)
+            val source = MediaInfoProbe.buildSource(context, sourceType, key, title)
             runCatching { MediaInfoProbe.probe(context, source) }.getOrNull()
         }
         if (result == null) failed = true else info = result
@@ -175,7 +169,7 @@ private fun MediaInfoContent(
                         }
                     }
                     if (info.hdr != HdrType.NONE) {
-                        MicroBadge(hdrLabel(info.hdr), MaterialTheme.colorScheme.secondary)
+                        MicroBadge(Formatters.hdrLabel(info.hdr), MaterialTheme.colorScheme.secondary)
                     }
                     info.videoTracks.firstOrNull()?.codec?.let { codec ->
                         MicroBadge(codec, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
@@ -213,7 +207,7 @@ private fun MediaInfoContent(
                 add(stringResource(R.string.info_container) to (info.container ?: "-"))
                 add(stringResource(R.string.info_duration) to Formatters.duration(info.durationMs))
                 if (info.overallBitrate > 0) {
-                    add(stringResource(R.string.info_bitrate) to bitrate(info.overallBitrate))
+                    add(stringResource(R.string.info_bitrate) to Formatters.bitrate(info.overallBitrate))
                 }
                 add(stringResource(R.string.info_track_count) to "${info.tracks.size}")
             }
@@ -356,10 +350,10 @@ private fun videoRows(track: MediaTrackInfo): List<Pair<String, String?>> {
         stringResource(R.string.info_profile) to listOfNotNull(track.profile, track.level).joinToString(" ").ifBlank { null },
         stringResource(R.string.info_codec_string) to track.codecString,
         stringResource(R.string.info_resolution) to resolution,
-        stringResource(R.string.info_frame_rate) to track.frameRate?.let { formatFrameRate(it) },
-        stringResource(R.string.info_bitrate) to track.bitrate?.let { bitrate(it) },
+        stringResource(R.string.info_frame_rate) to track.frameRate?.let { Formatters.frameRate(it) },
+        stringResource(R.string.info_bitrate) to track.bitrate?.let { Formatters.bitrate(it) },
         stringResource(R.string.info_color) to color,
-        stringResource(R.string.info_hdr) to hdrLabel(track.hdr).takeIf { track.hdr != HdrType.NONE },
+        stringResource(R.string.info_hdr) to Formatters.hdrLabel(track.hdr).takeIf { track.hdr != HdrType.NONE },
         stringResource(R.string.info_rotation) to track.rotation?.let { "$it°" },
     )
 }
@@ -370,7 +364,7 @@ private fun audioRows(track: MediaTrackInfo): List<Pair<String, String?>> = list
     stringResource(R.string.info_profile) to track.profile,
     stringResource(R.string.info_channels) to track.channels?.let { channelLabel(it) },
     stringResource(R.string.info_sample_rate) to track.sampleRate?.let { Formatters.sampleRateLabel(it) },
-    stringResource(R.string.info_bitrate) to track.bitrate?.let { bitrate(it) },
+    stringResource(R.string.info_bitrate) to track.bitrate?.let { Formatters.bitrate(it) },
     stringResource(R.string.info_language) to track.language?.uppercase(Locale.US),
     stringResource(R.string.info_track_title) to track.title,
 )
@@ -422,29 +416,6 @@ private fun InfoRow(
     }
 }
 
-private fun buildSource(context: android.content.Context, sourceType: String, key: String, title: String): MediaSource =
-    when (sourceType) {
-        "uri" -> {
-            val uri = Uri.parse(key)
-            ContentUriSource(
-                uri = key,
-                displayName = title.ifBlank { MediaUriResolver.displayName(context, uri) },
-            )
-        }
-
-        "network" -> NetworkUrlSource(url = key, displayName = title.ifBlank { key })
-
-        else -> {
-            val file = File(key)
-            LocalFileSource(
-                path = file.path,
-                displayName = title.ifBlank { file.nameWithoutExtension.ifBlank { file.name } },
-                subtitles = SubtitleFinder.find(file.path),
-                folderPath = file.parent ?: "",
-            )
-        }
-    }
-
 private fun readableUri(raw: String): String = runCatching {
     Uri.decode(raw)
 }.getOrDefault(raw)
@@ -454,27 +425,6 @@ private fun trackSuffix(position: Int, track: MediaTrackInfo): String = buildStr
     append(track.title ?: "#${position + 1}")
     track.language?.let { append(" · ${it.uppercase(Locale.US)}") }
 }
-
-private fun hdrLabel(hdr: HdrType): String = when (hdr) {
-    HdrType.NONE -> "SDR"
-    HdrType.HDR10 -> "HDR10"
-    HdrType.HDR10_PLUS -> "HDR10+"
-    HdrType.DOLBY_VISION -> "Dolby Vision"
-    HdrType.HLG -> "HLG"
-}
-
-private fun bitrate(bitsPerSecond: Long): String = when {
-    bitsPerSecond <= 0 -> "-"
-    bitsPerSecond >= 1_000_000 -> String.format(Locale.US, "%.1f Mbps", bitsPerSecond / 1_000_000.0)
-    else -> String.format(Locale.US, "%d kbps", bitsPerSecond / 1000)
-}
-
-private fun formatFrameRate(value: Float): String =
-    if (value % 1f == 0f) {
-        String.format(Locale.US, "%.0f fps", value)
-    } else {
-        String.format(Locale.US, "%.3f fps", value)
-    }
 
 @Composable
 private fun channelLabel(channels: Int): String = when (channels) {

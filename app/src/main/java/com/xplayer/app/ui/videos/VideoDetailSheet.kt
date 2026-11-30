@@ -39,7 +39,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.xplayer.app.R
-import com.xplayer.app.data.local.HdrType
 import com.xplayer.app.data.local.VideoEntity
 import com.xplayer.app.data.scanner.TrackDescription
 import com.xplayer.app.data.scanner.TrackInspector
@@ -118,12 +117,12 @@ fun VideoDetailSheet(
                 stringResource(R.string.videos_codec),
                 Formatters.videoCodecLabel(video.videoCodec) ?: (video.videoCodec ?: "-"),
             )
-            InfoRow(stringResource(R.string.videos_hdr), hdrLabel(video.hdrType))
+            InfoRow(stringResource(R.string.videos_hdr), Formatters.hdrLabel(video.hdrType))
             if (video.bitrate > 0L) {
-                InfoRow(stringResource(R.string.videos_bitrate), formatBitrate(video.bitrate))
+                InfoRow(stringResource(R.string.videos_bitrate), Formatters.bitrate(video.bitrate))
             }
             if (video.frameRate > 0f) {
-                InfoRow(stringResource(R.string.videos_framerate), formatFrameRate(video.frameRate))
+                InfoRow(stringResource(R.string.videos_framerate), Formatters.frameRate(video.frameRate))
             }
             InfoRow(stringResource(R.string.videos_size), Formatters.size(video.sizeBytes))
             InfoRow(stringResource(R.string.videos_duration), Formatters.duration(video.durationMs))
@@ -273,22 +272,4 @@ fun VideoDetailSheet(
             },
         )
     }
-}
-
-private fun hdrLabel(hdr: HdrType): String = when (hdr) {
-    HdrType.NONE -> "SDR"
-    HdrType.HDR10 -> "HDR10"
-    HdrType.HDR10_PLUS -> "HDR10+"
-    HdrType.DOLBY_VISION -> "Dolby Vision"
-    HdrType.HLG -> "HLG"
-}
-
-private fun formatBitrate(bps: Long): String = when {
-    bps >= 1_000_000L -> String.format(Locale.US, "%.1f Mbps", bps / 1_000_000.0)
-    else -> "${(bps / 1_000L).coerceAtLeast(1L)} kbps"
-}
-
-private fun formatFrameRate(fps: Float): String {
-    val raw = String.format(Locale.US, "%.2f", fps).trimEnd('0').trimEnd('.')
-    return "$raw fps"
 }

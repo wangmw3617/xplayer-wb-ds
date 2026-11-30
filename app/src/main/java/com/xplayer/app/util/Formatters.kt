@@ -136,4 +136,24 @@ object Formatters {
     }
 
     fun videoCodecLabel(mimeOrCodec: String?): String? = codecLabel(mimeOrCodec, compact = true)
+
+    fun hdrLabel(hdr: HdrType): String = when (hdr) {
+        HdrType.NONE -> "SDR"
+        HdrType.HDR10 -> "HDR10"
+        HdrType.HDR10_PLUS -> "HDR10+"
+        HdrType.DOLBY_VISION -> "Dolby Vision"
+        HdrType.HLG -> "HLG"
+    }
+
+    fun bitrate(bitsPerSecond: Long): String = when {
+        bitsPerSecond <= 0L -> "-"
+        bitsPerSecond >= 1_000_000L -> String.format(Locale.US, "%.1f Mbps", bitsPerSecond / 1_000_000.0)
+        else -> String.format(Locale.US, "%d kbps", (bitsPerSecond / 1_000L).coerceAtLeast(1L))
+    }
+
+    fun frameRate(fps: Float): String {
+        if (fps <= 0f) return "-"
+        val raw = String.format(Locale.US, "%.3f", fps).trimEnd('0').trimEnd('.')
+        return "$raw fps"
+    }
 }

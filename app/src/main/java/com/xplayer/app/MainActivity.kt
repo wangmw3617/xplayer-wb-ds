@@ -421,22 +421,6 @@ private fun XPlayerNavHost(
                 PlayerScreen(
                     viewModel = viewModel,
                     onBack = { navController.popBackStack() },
-                    onOpenMediaInfo = {
-                        val current = viewModel.controller.currentSource()
-                        val infoType = when (current) {
-                            is ContentUriSource -> "uri"
-                            is NetworkUrlSource -> "network"
-                            is LocalFileSource -> "local"
-                            null -> viewModel.sourceKind
-                        }
-                        navController.navigate(
-                            Routes.mediaInfo(
-                                infoType,
-                                current?.key ?: viewModel.activeKey,
-                                current?.displayName ?: viewModel.activeTitle,
-                            ),
-                        )
-                    },
                 )
             }
         }

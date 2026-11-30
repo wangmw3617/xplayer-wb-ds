@@ -375,6 +375,29 @@ object MediaInfoProbe {
         else -> null
     }
 
+    fun buildSource(context: Context, sourceType: String, key: String, title: String): MediaSource =
+        when (sourceType) {
+            "uri" -> {
+                val uri = Uri.parse(key)
+                ContentUriSource(
+                    uri = key,
+                    displayName = title.ifBlank { MediaUriResolver.displayName(context, uri) },
+                )
+            }
+
+            "network" -> NetworkUrlSource(url = key, displayName = title.ifBlank { key })
+
+            else -> {
+                val file = File(key)
+                LocalFileSource(
+                    path = file.path,
+                    displayName = title.ifBlank { file.nameWithoutExtension.ifBlank { file.name } },
+                    subtitles = SubtitleFinder.find(file.path),
+                    folderPath = file.parent ?: "",
+                )
+            }
+        }
+
     private val KNOWN_CONTAINER_EXTS = setOf(
         "mp4", "mkv", "mov", "avi", "webm", "flv", "ts", "m2ts", "mts",
         "m4v", "wmv", "3gp", "mpg", "mpeg", "rmvb", "rm", "vob", "ogv",
