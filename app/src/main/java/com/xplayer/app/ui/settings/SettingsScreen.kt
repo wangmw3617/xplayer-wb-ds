@@ -42,7 +42,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.xplayer.app.R
-import com.xplayer.app.data.datastore.BottomBarStyle
 import com.xplayer.app.data.datastore.ThemeMode
 import com.xplayer.app.data.datastore.labelRes
 import com.xplayer.app.ui.common.rememberAppVM
@@ -51,7 +50,6 @@ import com.xplayer.app.ui.components.FrostedBackdropState
 import com.xplayer.app.ui.components.FrostedGlassSurface
 import com.xplayer.app.ui.components.FrostedHeaderScrim
 import com.xplayer.app.ui.components.InlinePickerRow
-import com.xplayer.app.ui.components.LocalAppBackdropState
 import com.xplayer.app.ui.components.SettingGroup
 import com.xplayer.app.ui.components.SettingRow
 import com.xplayer.app.ui.components.SettingSwitchRow
@@ -87,13 +85,7 @@ fun SettingsScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val headerInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-
-    // 液态玻璃底栏模式下 MainActivity 已录制全局 Backdrop，此处直接复用以避免双重离屏渲染
-    val sharedBackdrop = LocalAppBackdropState.current
-    val useSharedBackdrop = sharedBackdrop != null &&
-        settings.appearance.bottomBarStyle == BottomBarStyle.LIQUID_GLASS
-    val localBackdrop = rememberFrostedBackdropState()
-    val backdropState = if (useSharedBackdrop) checkNotNull(sharedBackdrop) else localBackdrop
+    val backdropState = rememberFrostedBackdropState()
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { snackbar.showSnackbar(context.getString(it)) }
@@ -107,7 +99,7 @@ fun SettingsScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .frostedBackdropSource(localBackdrop, enabled = !useSharedBackdrop)
+                .frostedBackdropSource(backdropState)
                 .background(MaterialTheme.colorScheme.background),
         ) {
             LazyColumn(

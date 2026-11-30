@@ -48,6 +48,8 @@ class FrostedBackdropState internal constructor(
     internal val layer: GraphicsLayer,
 ) {
     internal var sourceOriginInRoot by mutableStateOf(Offset.Zero)
+    @Volatile
+    internal var isRecording: Boolean = false
 }
 
 /** 全局底栏等跨页悬浮控件共享的背景采样源 */
@@ -75,8 +77,17 @@ fun Modifier.frostedBackdropSource(
                 }
             }
             .drawWithContent {
-                state.layer.record {
-                    this@drawWithContent.drawContent()
+                if (state.isRecording) {
+                    drawContent()
+                    return@drawWithContent
+                }
+                state.isRecording = true
+                try {
+                    state.layer.record {
+                        this@drawWithContent.drawContent()
+                    }
+                } finally {
+                    state.isRecording = false
                 }
                 drawLayer(state.layer)
             }
@@ -174,7 +185,10 @@ fun FrostedGlassSurface(
                     }
                     .drawBehind {
                         drawRect(backdropColor)
-                        if (backdropState.layer.size.width > 0 && backdropState.layer.size.height > 0) {
+                        if (!backdropState.isRecording &&
+                            backdropState.layer.size.width > 0 &&
+                            backdropState.layer.size.height > 0
+                        ) {
                             val offset = originInRoot - backdropState.sourceOriginInRoot
                             translate(
                                 left = -offset.x + bleedPx,
