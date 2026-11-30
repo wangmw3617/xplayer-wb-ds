@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -294,7 +296,11 @@ fun <T> OptionSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -379,6 +385,33 @@ fun HdrBadge(hdr: HdrType, modifier: Modifier = Modifier) {
         HdrType.NONE -> return
     }
     MicroBadge(text = label, container = bg, modifier = modifier)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun VideoBadgeRow(
+    resolutionLabel: String,
+    hdrType: HdrType,
+    codecBadge: String?,
+    hasAssSubtitle: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (resolutionLabel == "4K" || resolutionLabel == "2K") {
+            MicroBadge(resolutionLabel, MaterialTheme.colorScheme.primary)
+        }
+        HdrBadge(hdrType)
+        codecBadge?.let { codec ->
+            MicroBadge(codec, MaterialTheme.colorScheme.secondary.copy(alpha = 0.9f))
+        }
+        if (hasAssSubtitle) {
+            MicroBadge("ASS", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+    }
 }
 
 @Composable
@@ -607,7 +640,11 @@ private fun OptionSliderSheet(
     onConfirm: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
         Column(modifier = Modifier.padding(horizontal = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

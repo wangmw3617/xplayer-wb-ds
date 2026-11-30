@@ -46,6 +46,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -100,6 +101,7 @@ import com.xplayer.app.data.source.MediaSource
 import com.xplayer.app.data.source.SidecarSubtitle
 import com.xplayer.app.player.engine.EngineType
 import com.xplayer.app.player.engine.TrackInfo
+import com.xplayer.app.ui.components.HdrBadge
 import com.xplayer.app.ui.components.MicroBadge
 import com.xplayer.app.ui.icons.XPlayerIcons
 import com.xplayer.app.ui.theme.LocalAnimationLevel
@@ -648,10 +650,11 @@ private fun PanelSelectableRow(
             }
         }
         if (selected) {
-            Text(
-                text = "✓",
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -1084,13 +1087,11 @@ private fun MediaInfoPanelContent(
                 current.container?.let { MicroBadge(it, MaterialTheme.colorScheme.primary) }
                 current.videoTracks.firstOrNull()?.let { track ->
                     val label = Formatters.resolutionLabel(track.width ?: 0, track.height ?: 0)
-                    if (label.isNotEmpty()) MicroBadge(label, MaterialTheme.colorScheme.tertiary)
+                    if (label.isNotEmpty()) MicroBadge(label, MaterialTheme.colorScheme.primary.copy(alpha = 0.85f))
                 }
-                if (current.hdr != HdrType.NONE) {
-                    MicroBadge(Formatters.hdrLabel(current.hdr), MaterialTheme.colorScheme.secondary)
-                }
+                HdrBadge(current.hdr)
                 current.videoTracks.firstOrNull()?.codec?.let { codec ->
-                    MicroBadge(codec, Color.White.copy(alpha = 0.16f), Color.White)
+                    MicroBadge(codec, MaterialTheme.colorScheme.secondary.copy(alpha = 0.9f))
                 }
             }
 

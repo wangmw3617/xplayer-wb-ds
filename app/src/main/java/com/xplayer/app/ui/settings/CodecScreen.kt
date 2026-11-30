@@ -235,8 +235,8 @@ fun CodecScreen(onBack: () -> Unit) {
                                     )
                                     if (idx < data.decoders.lastIndex) {
                                         HorizontalDivider(
-                                            thickness = 0.5.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                            thickness = 0.6.dp,
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
                                         )
                                     }
                                 }

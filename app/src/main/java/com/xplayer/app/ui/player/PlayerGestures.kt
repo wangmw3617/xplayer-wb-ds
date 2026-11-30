@@ -1,5 +1,6 @@
 package com.xplayer.app.ui.player
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -356,12 +358,15 @@ fun PlayerGestureOverlay(
 
 @Composable
 private fun GestureHudView(current: GestureHud, modifier: Modifier = Modifier) {
+    val hudContainer = Color(0xCC12141B)
+    val hudBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
     when (current) {
         is GestureHud.Seek -> {
             Surface(
                 modifier = modifier,
                 shape = RoundedCornerShape(20.dp),
-                color = Color.Black.copy(alpha = 0.72f),
+                color = hudContainer,
+                border = hudBorder,
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
@@ -384,12 +389,13 @@ private fun GestureHudView(current: GestureHud, modifier: Modifier = Modifier) {
         }
         is GestureHud.Level -> {
             Surface(
-                modifier = modifier.size(96.dp),
-                shape = RoundedCornerShape(24.dp),
-                color = Color.Black.copy(alpha = 0.7f),
+                modifier = modifier.defaultMinSize(minWidth = 104.dp, minHeight = 92.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = hudContainer,
+                border = hudBorder,
             ) {
                 Column(
-                    modifier = Modifier.padding(10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -424,7 +430,8 @@ private fun GestureHudView(current: GestureHud, modifier: Modifier = Modifier) {
             Surface(
                 modifier = modifier,
                 shape = RoundedCornerShape(20.dp),
-                color = Color.Black.copy(alpha = 0.72f),
+                color = hudContainer,
+                border = hudBorder,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
@@ -450,7 +457,8 @@ private fun GestureHudView(current: GestureHud, modifier: Modifier = Modifier) {
             Surface(
                 modifier = modifier,
                 shape = RoundedCornerShape(16.dp),
-                color = Color.Black.copy(alpha = 0.65f),
+                color = hudContainer,
+                border = hudBorder,
             ) {
                 Text(
                     text = stringResource(R.string.player_zoom, current.scalePercent),
@@ -464,7 +472,8 @@ private fun GestureHudView(current: GestureHud, modifier: Modifier = Modifier) {
             Surface(
                 modifier = modifier,
                 shape = RoundedCornerShape(16.dp),
-                color = Color.Black.copy(alpha = 0.72f),
+                color = hudContainer,
+                border = hudBorder,
             ) {
                 Text(
                     text = stringResource(current.textRes),

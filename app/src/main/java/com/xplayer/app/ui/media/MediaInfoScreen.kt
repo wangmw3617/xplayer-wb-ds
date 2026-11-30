@@ -46,6 +46,7 @@ import com.xplayer.app.data.local.HdrType
 import com.xplayer.app.data.media.MediaInfo
 import com.xplayer.app.data.media.MediaInfoProbe
 import com.xplayer.app.data.media.MediaTrackInfo
+import com.xplayer.app.ui.components.HdrBadge
 import com.xplayer.app.ui.components.MicroBadge
 import com.xplayer.app.ui.components.SettingGroup
 import com.xplayer.app.ui.settings.SettingsPageScaffold
@@ -127,6 +128,7 @@ fun MediaInfoScreen(
             else -> MediaInfoContent(
                 info = current,
                 topPadding = padding.calculateTopPadding(),
+                bottomPadding = padding.calculateBottomPadding(),
                 onPlay = onPlay,
             )
         }
@@ -138,11 +140,12 @@ fun MediaInfoScreen(
 private fun MediaInfoContent(
     info: MediaInfo,
     topPadding: Dp,
+    bottomPadding: Dp,
     onPlay: (() -> Unit)? = null,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = topPadding, bottom = 32.dp),
+        contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding + 24.dp),
     ) {
         item {
             Column(
@@ -165,14 +168,12 @@ private fun MediaInfoContent(
                     info.videoTracks.firstOrNull()?.let { track ->
                         val label = Formatters.resolutionLabel(track.width ?: 0, track.height ?: 0)
                         if (label.isNotEmpty()) {
-                            MicroBadge(label, MaterialTheme.colorScheme.tertiary)
+                            MicroBadge(label, MaterialTheme.colorScheme.primary.copy(alpha = 0.85f))
                         }
                     }
-                    if (info.hdr != HdrType.NONE) {
-                        MicroBadge(Formatters.hdrLabel(info.hdr), MaterialTheme.colorScheme.secondary)
-                    }
+                    HdrBadge(info.hdr)
                     info.videoTracks.firstOrNull()?.codec?.let { codec ->
-                        MicroBadge(codec, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
+                        MicroBadge(codec, MaterialTheme.colorScheme.secondary.copy(alpha = 0.9f))
                     }
                 }
             }
@@ -387,7 +388,7 @@ private fun InfoRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -409,8 +410,9 @@ private fun InfoRow(
         }
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                modifier = Modifier.padding(horizontal = 18.dp),
+                thickness = 0.6.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
             )
         }
     }

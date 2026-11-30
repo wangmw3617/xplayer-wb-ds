@@ -746,8 +746,8 @@ fun PlayerScreen(
                 modifier = Modifier
                     .size(46.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                    .background(Color(0xCC12141B))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                     .clickable { viewModel.toggleLock() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -861,9 +861,10 @@ private fun PlayerErrorOverlay(
     Surface(
         modifier = modifier
             .padding(24.dp)
-            .widthIn(max = 360.dp),
+            .widthIn(max = 360.dp)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp)),
         shape = RoundedCornerShape(24.dp),
-        color = Color(0xDD14161E),
+        color = Color(0xCC12141B),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
@@ -930,9 +931,10 @@ private fun PlayerEndedOverlay(
         Surface(
             modifier = Modifier
                 .clip(CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                 .clickable(onClick = onReplay),
             shape = CircleShape,
-            color = Color.Black.copy(alpha = 0.68f),
+            color = Color(0xCC12141B),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -1200,7 +1202,7 @@ private fun PlayerProgressSection(
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.72f))
+                    .background(Color(0xCC12141B))
                     .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                     .padding(horizontal = 14.dp, vertical = 5.dp),
             ) {

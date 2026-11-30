@@ -6,8 +6,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -74,9 +72,8 @@ import com.xplayer.app.data.repository.PlaybackRepository
 import com.xplayer.app.data.scanner.MediaScanner
 import com.xplayer.app.ui.common.rememberAppVM
 import com.xplayer.app.ui.components.EmptyState
-import com.xplayer.app.ui.components.HdrBadge
-import com.xplayer.app.ui.components.MicroBadge
 import com.xplayer.app.ui.components.Thumbnail
+import com.xplayer.app.ui.components.VideoBadgeRow
 import com.xplayer.app.ui.icons.XPlayerIcons
 import com.xplayer.app.ui.navigation.aboveBottomBar
 import com.xplayer.app.ui.navigation.bottomBarListPadding
@@ -248,12 +245,12 @@ fun VideosScreen(
                         null
                     },
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent,
                     ),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                 )
             }
 
@@ -283,7 +280,7 @@ fun VideosScreen(
                 } else if (grid) {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(160.dp),
-                        contentPadding = bottomBarListPadding(horizontal = 14.dp, top = 6.dp),
+                        contentPadding = bottomBarListPadding(horizontal = 16.dp, top = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -301,7 +298,7 @@ fun VideosScreen(
                     }
                 } else {
                     LazyColumn(
-                        contentPadding = bottomBarListPadding(horizontal = 14.dp, top = 6.dp),
+                        contentPadding = bottomBarListPadding(horizontal = 16.dp, top = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         items(
@@ -345,26 +342,6 @@ fun VideosScreen(
                 selectedPath = null
             },
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BadgeRow(item: VideoListItem) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (item.resolutionLabel == "4K" || item.resolutionLabel == "2K") {
-            MicroBadge(item.resolutionLabel, MaterialTheme.colorScheme.primary)
-        }
-        HdrBadge(item.video.hdrType)
-        item.codecBadge?.let { codec ->
-            MicroBadge(codec, MaterialTheme.colorScheme.secondary.copy(alpha = 0.9f))
-        }
-        if (item.video.hasAssSubtitle) {
-            MicroBadge("ASS", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
-        }
     }
 }
 
@@ -422,7 +399,12 @@ private fun GridVideoCard(
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.height(4.dp))
-        BadgeRow(item)
+        VideoBadgeRow(
+            resolutionLabel = item.resolutionLabel,
+            hdrType = item.video.hdrType,
+            codecBadge = item.codecBadge,
+            hasAssSubtitle = item.video.hasAssSubtitle,
+        )
         Spacer(Modifier.height(2.dp))
         Text(
             text = item.sizeLabel,
@@ -478,7 +460,12 @@ private fun ListVideoRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(4.dp))
-            BadgeRow(item)
+            VideoBadgeRow(
+                resolutionLabel = item.resolutionLabel,
+                hdrType = item.video.hdrType,
+                codecBadge = item.codecBadge,
+                hasAssSubtitle = item.video.hasAssSubtitle,
+            )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = listOfNotNull(

@@ -66,8 +66,8 @@ import com.xplayer.app.data.scanner.MediaScanner
 import com.xplayer.app.ui.common.rememberAppVM
 import com.xplayer.app.ui.components.ChevronTrailing
 import com.xplayer.app.ui.components.EmptyState
-import com.xplayer.app.ui.components.HdrBadge
 import com.xplayer.app.ui.components.Thumbnail
+import com.xplayer.app.ui.components.VideoBadgeRow
 import com.xplayer.app.ui.icons.XPlayerIcons
 import com.xplayer.app.ui.navigation.aboveBottomBar
 import com.xplayer.app.ui.navigation.bottomBarListPadding
@@ -97,6 +97,7 @@ fun FoldersScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val totalVideos = remember(folders) { folders.sumOf { it.videoCount } }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { snackbar.showSnackbar(context.getString(it)) }
@@ -128,10 +129,17 @@ fun FoldersScreen(
         topBar = {
             LargeTopAppBar(
                 title = {
-                    Text(
-                        text = stringResource(R.string.folders_title),
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.folders_title),
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = stringResource(R.string.folders_videos, totalVideos),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.largeTopAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -299,12 +307,12 @@ fun FoldersScreen(
 private fun HiddenFoldersCard(count: Int, onClick: () -> Unit) {
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -335,17 +343,17 @@ private fun FolderRow(folder: FolderItem, onClick: () -> Unit, onLongClick: () -
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(10.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .width(64.dp)
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
         ) {
@@ -399,8 +407,12 @@ private fun FolderSheet(
     onHide: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
             Text(
                 text = folder.name,
                 style = MaterialTheme.typography.titleMedium,
@@ -415,7 +427,7 @@ private fun FolderSheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 380.dp),
+                    .heightIn(max = 400.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(
@@ -426,55 +438,77 @@ private fun FolderSheet(
                     val history = historyByPath[video.path]
                     val resumeMs = history?.lastPositionMs ?: 0L
                     val progress = history?.progress ?: 0f
+                    val resLabel = Formatters.resolutionLabel(video.width, video.height)
+                    val codecBadge = Formatters.videoCodecLabel(video.videoCodec)
+                        ?.takeIf { it == "HEVC" || it == "AV1" }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .combinedClickable(
                                 onClick = { onPlay(video, resumeMs) },
                                 onLongClick = { onInspectVideo(video) },
                             )
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 6.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(modifier = Modifier.width(84.dp)) {
+                        Box(modifier = Modifier.width(116.dp)) {
                             Thumbnail(
                                 path = video.thumbnailPath,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(16f / 9f),
                             )
+                            androidx.compose.material3.Surface(
+                                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.62f),
+                                shape = RoundedCornerShape(5.dp),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(4.dp),
+                            ) {
+                                Text(
+                                    text = Formatters.duration(video.durationMs),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                )
+                            }
                             if (progress > 0.01f) {
                                 LinearProgressIndicator(
                                     progress = { progress.coerceIn(0f, 1f) },
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .fillMaxWidth()
-                                        .height(2.5.dp),
+                                        .height(3.dp),
                                     color = MaterialTheme.colorScheme.primary,
+                                    trackColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f),
                                 )
                             }
                         }
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = video.title,
                                 style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.height(2.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = "${Formatters.duration(video.durationMs)} · ${Formatters.size(video.sizeBytes)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                HdrBadge(video.hdrType)
-                            }
+                            Spacer(Modifier.height(4.dp))
+                            VideoBadgeRow(
+                                resolutionLabel = resLabel,
+                                hdrType = video.hdrType,
+                                codecBadge = codecBadge,
+                                hasAssSubtitle = video.hasAssSubtitle,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = listOfNotNull(
+                                    Formatters.size(video.sizeBytes),
+                                    resLabel.takeIf { it.isNotEmpty() },
+                                ).joinToString(" · "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
