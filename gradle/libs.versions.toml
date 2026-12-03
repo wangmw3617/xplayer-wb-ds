@@ -18,6 +18,7 @@ commonsNet = "3.13.0"
 jsch = "2.28.8"
 slf4j = "2.0.17"
 okhttp = "4.12.0"
+bcprov = "1.87"
 
 media3 = "1.9.0"
 # Jellyfin 预编译 FFmpeg 音频解码扩展：版本号后缀 "+1" 表示对 androidx.media3 1.9.0 编译
@@ -68,6 +69,7 @@ jsch = { module = "com.github.mwiede:jsch", version.ref = "jsch" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bcprov" }
 
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version = "1.10.2" }
 

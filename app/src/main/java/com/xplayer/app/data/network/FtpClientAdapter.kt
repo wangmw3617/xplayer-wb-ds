@@ -1,38 +1,16 @@
 package com.xplayer.app.data.network
 
-import android.annotation.SuppressLint
 import com.xplayer.app.data.local.NetworkSourceEntity
 import org.apache.commons.net.ftp.FTP
 import org.apache.commons.net.ftp.FTPClient
 import org.apache.commons.net.ftp.FTPReply
 import org.apache.commons.net.ftp.FTPSClient
+import org.apache.commons.net.util.TrustManagerUtils
 import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
 
 internal object FtpClientAdapter {
-
-    @SuppressLint("CustomX509TrustManager")
-    private val trustAllManagers = arrayOf<TrustManager>(
-        object : X509TrustManager {
-            @SuppressLint("TrustAllX509TrustManager")
-            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-
-            @SuppressLint("TrustAllX509TrustManager")
-            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-        },
-    )
-
-    private val insecureSslContext: SSLContext by lazy {
-        SSLContext.getInstance("TLS").apply { init(null, trustAllManagers, SecureRandom()) }
-    }
 
     class RemoteFtpStream(
         private val client: FTPClient,
@@ -121,12 +99,10 @@ internal object FtpClientAdapter {
 
     private fun connectAndLogin(source: NetworkSourceEntity): FTPClient {
         val client: FTPClient = if (source.useTls) {
-            if (source.ignoreSsl) {
-                FTPSClient("TLS", false, insecureSslContext).apply {
-                    trustManager = trustAllManagers[0] as X509TrustManager
+            FTPSClient(false).apply {
+                if (source.ignoreSsl) {
+                    setTrustManager(TrustManagerUtils.getAcceptAllTrustManager())
                 }
-            } else {
-                FTPSClient(false)
             }
         } else {
             FTPClient()

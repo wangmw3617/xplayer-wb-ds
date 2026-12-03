@@ -149,4 +149,5 @@ dependencies {
     implementation(libs.slf4j.api)
     implementation(libs.slf4j.nop)
     implementation(libs.okhttp)
+    implementation(libs.bcprov)
 }
