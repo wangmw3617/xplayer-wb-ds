@@ -16,6 +16,16 @@ enum class HdrType {
 
 enum class SourceType { LOCAL, NETWORK }
 
+enum class NetworkProtocol(val defaultPort: Int, val displayLabel: String) {
+    SMB(445, "SMB"),
+    WEBDAV(443, "WebDAV"),
+    FTP(21, "FTP"),
+    SFTP(22, "SFTP"),
+    EMBY(8096, "Emby"),
+    JELLYFIN(8096, "Jellyfin"),
+    M3U(0, "M3U"),
+}
+
 class Converters {
     @TypeConverter
     fun hdrToString(value: HdrType?): String = (value ?: HdrType.NONE).name
@@ -32,6 +42,14 @@ class Converters {
     fun stringToSource(value: String?): SourceType = runCatching {
         SourceType.valueOf(value ?: SourceType.LOCAL.name)
     }.getOrDefault(SourceType.LOCAL)
+
+    @TypeConverter
+    fun protocolToString(value: NetworkProtocol?): String = (value ?: NetworkProtocol.WEBDAV).name
+
+    @TypeConverter
+    fun stringToProtocol(value: String?): NetworkProtocol = runCatching {
+        NetworkProtocol.valueOf(value ?: NetworkProtocol.WEBDAV.name)
+    }.getOrDefault(NetworkProtocol.WEBDAV)
 }
 
 @Entity(
@@ -125,4 +143,34 @@ data class MpvShaderEntity(
     val filePath: String,
     val enabled: Boolean = true,
     val orderIndex: Int = 0,
+)
+
+@Entity(
+    tableName = "network_sources",
+    indices = [
+        Index(value = ["protocol"], name = "index_network_sources_protocol"),
+        Index(value = ["lastConnectedAt"], name = "index_network_sources_lastConnectedAt"),
+    ],
+)
+data class NetworkSourceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val protocol: NetworkProtocol,
+    val host: String,
+    val port: Int = 0,
+    val useTls: Boolean = false,
+    val ignoreSsl: Boolean = false,
+    val shareName: String = "",
+    val basePath: String = "/",
+    val username: String = "",
+    val password: String = "",
+    val domain: String = "",
+    val anonymous: Boolean = false,
+    val passiveMode: Boolean = true,
+    val encoding: String = "UTF-8",
+    /** JSON 数组：存储用户在该服务器上预设/收藏的常用文件夹 [{label, path}] */
+    val pinnedFoldersJson: String? = null,
+    val extraJson: String? = null,
+    val lastConnectedAt: Long = 0L,
+    val createdAt: Long = 0L,
 )

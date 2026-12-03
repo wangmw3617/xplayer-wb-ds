@@ -507,8 +507,16 @@ fun Thumbnail(
     val context = LocalContext.current
     val request = remember(path, context) {
         path?.let {
+            val modelData: Any = if (
+                it.startsWith("http://", ignoreCase = true) ||
+                it.startsWith("https://", ignoreCase = true)
+            ) {
+                it
+            } else {
+                File(it)
+            }
             ImageRequest.Builder(context)
-                .data(File(it))
+                .data(modelData)
                 .memoryCacheKey("thumb:$it")
                 .diskCacheKey("thumb:$it")
                 .crossfade(true)

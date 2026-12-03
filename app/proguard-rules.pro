@@ -36,3 +36,15 @@
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }
+
+# 网络存储客户端与安全提供程序（SMB / FTP / SFTP / SLF4J / BouncyCastle）
+-keep class com.hierynomus.** { *; }
+-dontwarn com.hierynomus.**
+-keep class org.bouncycastle.** { *; }
+-dontwarn org.bouncycastle.**
+-keep class org.apache.commons.net.** { *; }
+-dontwarn org.apache.commons.net.**
+-keep class com.jcraft.jsch.** { *; }
+-dontwarn com.jcraft.jsch.**
+-keep class org.slf4j.** { *; }
+-dontwarn org.slf4j.**

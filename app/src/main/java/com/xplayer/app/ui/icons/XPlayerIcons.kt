@@ -239,6 +239,40 @@ object XPlayerIcons {
             Vec("M8.5,14.5 L12,18 L15.5,14.5"),
         )
     }
+
+    /** 网络媒体云/球体存储图标 */
+    val CloudNetwork: ImageVector by lazy {
+        vector(
+            "CloudNetwork",
+            Vec("M6.5,18.2 H18 a4,4 0 0 0 .5,-7.97 a5.6,5.6 0 0 0 -10.8,-1.5 A3.8,3.8 0 0 0 6.5,18.2 z"),
+        )
+    }
+
+    /** 局域网扫描 / 无线信号 */
+    val LanScan: ImageVector by lazy {
+        vector(
+            "LanScan",
+            Vec("M3.6,9.2 a12.2,12.2 0 0 1 16.8,0"),
+            Vec("M6.8,12.6 a7.6,7.6 0 0 1 10.4,0"),
+            Vec("M10,16 a3,3 0 0 1 4,0"),
+            Vec("M12,18.4 a1.1,1.1 0 1,0 0,2.2 a1.1,1.1 0 1,0 0,-2.2", filled = true),
+        )
+    }
+
+    /** 收藏 / 置顶文件夹星标 */
+    val StarOutline: ImageVector by lazy {
+        vector(
+            "StarOutline",
+            Vec("M12,3.4 L14.6,8.8 L20.5,9.6 L16.2,13.8 L17.3,19.7 L12,16.9 L6.7,19.7 L7.8,13.8 L3.5,9.6 L9.4,8.8 z"),
+        )
+    }
+
+    val StarFilled: ImageVector by lazy {
+        vector(
+            "StarFilled",
+            Vec("M12,3.4 L14.6,8.8 L20.5,9.6 L16.2,13.8 L17.3,19.7 L12,16.9 L6.7,19.7 L7.8,13.8 L3.5,9.6 L9.4,8.8 z", filled = true),
+        )
+    }
 }
 
 private class Vec(val data: String, val filled: Boolean = false, val width: Float = 1.7f)

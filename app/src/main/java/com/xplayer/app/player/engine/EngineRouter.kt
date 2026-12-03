@@ -6,6 +6,7 @@ import com.xplayer.app.data.scanner.SubtitleFinder
 import com.xplayer.app.data.source.ContentUriSource
 import com.xplayer.app.data.source.LocalFileSource
 import com.xplayer.app.data.source.MediaSource
+import com.xplayer.app.data.source.NetworkUrlSource
 
 data class EngineDecision(
     val engine: EngineType,
@@ -46,7 +47,8 @@ object EngineRouter {
             return EngineDecision(EngineType.MPV)
         }
         val hasAss = hasEmbeddedAss ||
-            (source is LocalFileSource && source.subtitles.any { SubtitleFinder.isAss(it.path) })
+            (source is LocalFileSource && source.subtitles.any { SubtitleFinder.isAss(it.path) }) ||
+            (source is NetworkUrlSource && (source.hasAssSubtitle || source.subtitles.any { SubtitleFinder.isAss(it.path) }))
         if (hasAss && settings.engine.assAutoSwitch) {
             return EngineDecision(EngineType.MPV, assAutoRouted = true)
         }

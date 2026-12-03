@@ -83,6 +83,8 @@ android {
                 "META-INF/DEPENDENCIES",
                 "META-INF/LICENSE*",
                 "META-INF/NOTICE*",
+                "META-INF/versions/*/OSGI-INF/MANIFEST.MF",
+                "META-INF/BCKEY.*",
             )
         }
         jniLibs {
@@ -139,4 +141,12 @@ dependencies {
     implementation(libs.mpv.android.lib)
 
     implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+
+    implementation(libs.smbj)
+    implementation(libs.commons.net)
+    implementation(libs.jsch)
+    implementation(libs.slf4j.api)
+    implementation(libs.slf4j.nop)
+    implementation(libs.okhttp)
 }

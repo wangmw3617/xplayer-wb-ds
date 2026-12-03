@@ -14,6 +14,7 @@ import com.xplayer.app.data.datastore.AspectMode
 import com.xplayer.app.data.datastore.RotationMode
 import com.xplayer.app.data.datastore.SubtitlePrefs
 import com.xplayer.app.data.local.SourceType
+import com.xplayer.app.data.network.RemoteProtocolUri
 import com.xplayer.app.data.repository.StreamRepository
 import com.xplayer.app.data.scanner.SubtitleFinder
 import com.xplayer.app.data.source.ContentUriSource
@@ -166,27 +167,12 @@ class PlayerViewModel(
                 val (playlistPair, currentPair, history) = localData
                 val (playlist, index) = playlistPair
                 val (current, hasAss) = currentPair
-                val start = when {
-                    startArg > 0L -> startArg
-                    history == null || history.completed -> 0L
-                    else -> history.lastPositionMs
-                }
-                resumePosition.value = if (startArg > 0L) 0L else start
-                val hasSavedTracks = history != null &&
-                    (history.audioTrackId != null || history.subtitleTrackId != null)
-                controller.open(
+                openWithHistory(
                     source = current,
-                    startPositionMs = start,
+                    history = history,
                     hasEmbeddedAss = hasAss,
                     playlist = playlist,
                     playlistIndex = index,
-                    preferredEngine = history?.preferredEngine?.let { raw ->
-                        runCatching { EngineType.valueOf(raw) }.getOrNull()
-                    },
-                    savedAudioId = history?.audioTrackId,
-                    savedSubtitleId = history?.subtitleTrackId,
-                    hasSavedTracks = hasSavedTracks,
-                    savedSubtitleDelayMs = history?.subtitleDelayMs ?: 0L,
                 )
             } else if (isExternalUri) {
                 resumePosition.value = 0L
@@ -199,37 +185,83 @@ class PlayerViewModel(
                     startPositionMs = startArg,
                 )
             } else {
-                val (history, stream) = withContext(Dispatchers.IO) {
-                    container.playbackRepository.find(sourceKey, SourceType.NETWORK) to
-                        container.streamRepository.find(sourceKey)
-                }
-                val headersJson = stream?.headersJson ?: history?.customHeaders
-                activeHeadersJson = headersJson
-                val start = when {
-                    startArg > 0L -> startArg
-                    history == null || history.completed -> 0L
-                    else -> history.lastPositionMs
-                }
-                resumePosition.value = if (startArg > 0L) 0L else start
-                val hasSavedTracks = history != null &&
-                    (history.audioTrackId != null || history.subtitleTrackId != null)
-                controller.open(
-                    source = NetworkUrlSource(
+                val remoteParsed = RemoteProtocolUri.parse(sourceKey)
+                if (remoteParsed != null) {
+                    val (history, prepared) = withContext(Dispatchers.IO) {
+                        container.playbackRepository.find(sourceKey, SourceType.NETWORK) to
+                            container.networkSourceRepository.preparePlayback(
+                                sourceId = remoteParsed.sourceId,
+                                remotePath = remoteParsed.path,
+                                fallbackTitle = remoteParsed.name ?: sourceTitle,
+                            )
+                    }
+                    val fallbackSource = NetworkUrlSource(
+                        url = sourceKey,
+                        displayName = sourceTitle.ifBlank { remoteParsed.path },
+                        persistentKey = sourceKey,
+                    )
+                    val targetSource = prepared?.current ?: fallbackSource
+                    val playlist = prepared?.playlist?.ifEmpty { listOf(targetSource) } ?: listOf(targetSource)
+                    openWithHistory(
+                        source = targetSource,
+                        history = history,
+                        hasEmbeddedAss = targetSource.hasAssSubtitle || assHintFromNav,
+                        playlist = playlist,
+                        playlistIndex = prepared?.playlistIndex ?: 0,
+                    )
+                } else {
+                    val (history, stream) = withContext(Dispatchers.IO) {
+                        container.playbackRepository.find(sourceKey, SourceType.NETWORK) to
+                            container.streamRepository.find(sourceKey)
+                    }
+                    val headersJson = stream?.headersJson ?: history?.customHeaders
+                    activeHeadersJson = headersJson
+                    val source = NetworkUrlSource(
                         url = sourceKey,
                         displayName = stream?.customTitle ?: sourceTitle.ifBlank { sourceKey },
                         headers = StreamRepository.parseHeaders(headersJson),
-                    ),
-                    startPositionMs = start,
-                    preferredEngine = history?.preferredEngine?.let { raw ->
-                        runCatching { EngineType.valueOf(raw) }.getOrNull()
-                    },
-                    savedAudioId = history?.audioTrackId,
-                    savedSubtitleId = history?.subtitleTrackId,
-                    hasSavedTracks = hasSavedTracks,
-                    savedSubtitleDelayMs = history?.subtitleDelayMs ?: 0L,
-                )
+                    )
+                    openWithHistory(
+                        source = source,
+                        history = history,
+                        hasEmbeddedAss = false,
+                        playlist = listOf(source),
+                        playlistIndex = 0,
+                    )
+                }
             }
         }
+    }
+
+    private fun openWithHistory(
+        source: MediaSource,
+        history: com.xplayer.app.data.local.PlaybackHistoryEntity?,
+        hasEmbeddedAss: Boolean,
+        playlist: List<MediaSource>,
+        playlistIndex: Int,
+    ) {
+        val start = when {
+            startArg > 0L -> startArg
+            history == null || history.completed -> 0L
+            else -> history.lastPositionMs
+        }
+        resumePosition.value = if (startArg > 0L) 0L else start
+        val hasSavedTracks = history != null &&
+            (history.audioTrackId != null || history.subtitleTrackId != null)
+        controller.open(
+            source = source,
+            startPositionMs = start,
+            hasEmbeddedAss = hasEmbeddedAss,
+            playlist = playlist,
+            playlistIndex = playlistIndex,
+            preferredEngine = history?.preferredEngine?.let { raw ->
+                runCatching { EngineType.valueOf(raw) }.getOrNull()
+            },
+            savedAudioId = history?.audioTrackId,
+            savedSubtitleId = history?.subtitleTrackId,
+            hasSavedTracks = hasSavedTracks,
+            savedSubtitleDelayMs = history?.subtitleDelayMs ?: 0L,
+        )
     }
 
     fun startPlayback() = controller.startPlayback()

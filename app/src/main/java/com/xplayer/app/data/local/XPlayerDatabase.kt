@@ -15,8 +15,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FolderBlacklistEntity::class,
         StreamUrlEntity::class,
         MpvShaderEntity::class,
+        NetworkSourceEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -31,6 +32,8 @@ abstract class XPlayerDatabase : RoomDatabase() {
     abstract fun streamUrlDao(): StreamUrlDao
 
     abstract fun mpvShaderDao(): MpvShaderDao
+
+    abstract fun networkSourceDao(): NetworkSourceDao
 
     companion object {
         @Volatile
@@ -51,13 +54,45 @@ abstract class XPlayerDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS network_sources (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        protocol TEXT NOT NULL,
+                        host TEXT NOT NULL,
+                        port INTEGER NOT NULL,
+                        useTls INTEGER NOT NULL,
+                        ignoreSsl INTEGER NOT NULL,
+                        shareName TEXT NOT NULL,
+                        basePath TEXT NOT NULL,
+                        username TEXT NOT NULL,
+                        password TEXT NOT NULL,
+                        domain TEXT NOT NULL,
+                        anonymous INTEGER NOT NULL,
+                        passiveMode INTEGER NOT NULL,
+                        encoding TEXT NOT NULL,
+                        pinnedFoldersJson TEXT,
+                        extraJson TEXT,
+                        lastConnectedAt INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_network_sources_protocol ON network_sources(protocol)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_network_sources_lastConnectedAt ON network_sources(lastConnectedAt)")
+            }
+        }
+
         fun get(context: Context): XPlayerDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 XPlayerDatabase::class.java,
                 "xplayer.db",
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 .build()
                 .also { instance = it }

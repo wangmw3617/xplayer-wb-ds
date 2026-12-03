@@ -64,17 +64,16 @@ import androidx.compose.ui.unit.dp
 import com.xplayer.app.R
 import com.xplayer.app.data.local.PlaybackHistoryEntity
 import com.xplayer.app.data.local.StreamUrlEntity
-import com.xplayer.app.data.repository.StreamRepository
 import com.xplayer.app.ui.common.rememberAppVM
 import com.xplayer.app.ui.components.ChevronTrailing
 import com.xplayer.app.ui.components.MicroBadge
 import com.xplayer.app.ui.components.Thumbnail
 import com.xplayer.app.ui.icons.XPlayerIcons
 import com.xplayer.app.ui.navigation.bottomBarListPadding
+import com.xplayer.app.ui.network.DirectStreamEditorDialog
+import com.xplayer.app.ui.network.STREAM_URL_REGEX
 import com.xplayer.app.ui.permission.PermissionBanner
 import com.xplayer.app.util.Formatters
-
-private val STREAM_URL_REGEX = Regex("^(https?|rtsps?|rtmp|mms|udp|rtp)://\\S+$", RegexOption.IGNORE_CASE)
 
 @Composable
 fun HomeScreen(
@@ -82,6 +81,7 @@ fun HomeScreen(
     onPlayNetwork: (url: String, title: String?) -> Unit,
     onOpenCodec: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenNetwork: () -> Unit = {},
     permissionGranted: Boolean,
     onRequestPermission: () -> Unit,
 ) {
@@ -172,6 +172,7 @@ fun HomeScreen(
                     viewModel.rememberStream(url, title, rawHeaders, overwriteMeta = true)
                 },
                 onDelete = viewModel::removeStream,
+                onOpenNetwork = onOpenNetwork,
             )
         }
 
@@ -410,6 +411,7 @@ private fun NetworkCard(
     onPlay: (String, String?) -> Unit,
     onSaveStream: (url: String, title: String?, rawHeaders: String) -> Unit,
     onDelete: (Long) -> Unit,
+    onOpenNetwork: () -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
     var url by rememberSaveable { mutableStateOf("") }
@@ -530,34 +532,52 @@ private fun NetworkCard(
 
             Spacer(Modifier.height(6.dp))
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable {
-                        editingStream = null
-                        editorVisible = true
-                    }
-                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.home_network_more),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onOpenNetwork)
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = XPlayerIcons.CloudNetwork,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.home_network_more),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        editingStream = null
+                        editorVisible = true
+                    },
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = stringResource(R.string.home_network_add),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
 
     if (editorVisible) {
-        StreamEditorDialog(
+        DirectStreamEditorDialog(
             initial = editingStream,
             onDismiss = {
                 editorVisible = false
@@ -591,80 +611,6 @@ private fun NetworkCard(
             },
         )
     }
-}
-
-@Composable
-private fun StreamEditorDialog(
-    initial: StreamUrlEntity?,
-    onDismiss: () -> Unit,
-    onSave: (url: String, title: String?, rawHeaders: String) -> Unit,
-) {
-    var urlInput by remember(initial) { mutableStateOf(initial?.url.orEmpty()) }
-    var titleInput by remember(initial) { mutableStateOf(initial?.customTitle.orEmpty()) }
-    var headersInput by remember(initial) {
-        mutableStateOf(StreamRepository.formatHeadersText(initial?.headersJson))
-    }
-    var urlError by remember(initial) { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.home_network_add)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = urlInput,
-                    onValueChange = {
-                        urlInput = it
-                        urlError = false
-                    },
-                    label = { Text(stringResource(R.string.network_url)) },
-                    placeholder = { Text(stringResource(R.string.home_network_hint)) },
-                    isError = urlError,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                )
-                if (urlError) {
-                    Text(
-                        text = stringResource(R.string.home_network_invalid),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                OutlinedTextField(
-                    value = titleInput,
-                    onValueChange = { titleInput = it },
-                    label = { Text(stringResource(R.string.network_name)) },
-                    placeholder = { Text(stringResource(R.string.network_name_hint)) },
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = headersInput,
-                    onValueChange = { headersInput = it },
-                    label = { Text(stringResource(R.string.network_headers)) },
-                    placeholder = { Text(stringResource(R.string.network_headers_hint)) },
-                    minLines = 2,
-                    maxLines = 4,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val trimmed = urlInput.trim()
-                    if (!STREAM_URL_REGEX.matches(trimmed)) {
-                        urlError = true
-                    } else {
-                        onSave(trimmed, titleInput.trim().takeIf { it.isNotEmpty() }, headersInput)
-                    }
-                },
-            ) { Text(stringResource(R.string.common_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.common_cancel))
-            }
-        },
-    )
 }
 
 @Composable

@@ -18,8 +18,8 @@
 
     <!-- Navigation -->
     <string name="nav_home">Home</string>
-    <string name="nav_videos">Videos</string>
-    <string name="nav_folders">Folders</string>
+    <string name="nav_videos">Library</string>
+    <string name="nav_network">Network</string>
     <string name="nav_settings">Settings</string>
 
     <!-- Permission -->
@@ -35,7 +35,7 @@
     <string name="home_network_desc">Play an HTTP/HTTPS, HLS or direct media link</string>
     <string name="home_network_hint">https://example.com/video.m3u8</string>
     <string name="home_network_play">Play</string>
-    <string name="home_network_more">More storages: WebDAV / SMB / Emby coming soon</string>
+    <string name="home_network_more">Open Network Media Hub: WebDAV / SMB / FTP / Emby / DLNA</string>
     <string name="home_network_invalid">Enter a valid http(s), rtsp, or rtmp link</string>
     <string name="home_network_add">Save or edit stream link</string>
     <string name="home_network_delete_confirm">Remove “%1$s” from saved streams?</string>
@@ -63,6 +63,16 @@
     <string name="videos_empty_desc">Tap scan or pull down to refresh your library</string>
     <string name="videos_no_match">No match for “%1$s”</string>
     <string name="videos_count">%1$d videos</string>
+    <string name="videos_library_title">Library</string>
+    <string name="videos_folders_summary">%1$d folders · %2$d videos</string>
+    <string name="videos_recommended">Recommended</string>
+    <string name="videos_folder_recommended">Recommended in folder</string>
+    <string name="videos_folders_section">Folders (%1$d)</string>
+    <string name="videos_all_section">All videos (%1$d)</string>
+    <string name="videos_rec_continue">Continue</string>
+    <string name="videos_rec_next_up">Up next</string>
+    <string name="videos_rec_high_spec">Featured</string>
+    <string name="videos_rec_recent">New</string>
     <string name="videos_play">Play</string>
     <string name="videos_codec">Codec</string>
     <string name="videos_resolution">Resolution</string>
@@ -388,6 +398,67 @@
     <string name="network_name_hint">Optional</string>
     <string name="network_headers">Custom HTTP headers</string>
     <string name="network_headers_hint">Referer: https://example.com</string>
+    <string name="network_title">Network Media</string>
+    <string name="network_subtitle">%1$d sources · %2$d direct links</string>
+    <string name="network_add_source">Add network source</string>
+    <string name="network_edit_source">Edit source</string>
+    <string name="network_open">Browse</string>
+    <string name="network_delete_source_confirm">Delete network source “%1$s”?</string>
+    <string name="network_saved_sources">Network storages (%1$d)</string>
+    <string name="network_sources_empty">No saved network sources</string>
+    <string name="network_sources_empty_desc">Supports Windows SMB, WebDAV, FTP/FTPS, SFTP, Emby/Jellyfin and M3U</string>
+    <string name="network_add_smb">Add SMB</string>
+    <string name="network_add_webdav">Add WebDAV</string>
+    <string name="network_stream_add_btn">Save link</string>
+    <string name="network_proto_smb">Windows SMB</string>
+    <string name="network_proto_webdav">WebDAV</string>
+    <string name="network_proto_ftp">FTP / FTPS</string>
+    <string name="network_proto_sftp">SFTP (SSH)</string>
+    <string name="network_proto_emby">Emby</string>
+    <string name="network_proto_jellyfin">Jellyfin</string>
+    <string name="network_proto_m3u">M3U Playlist</string>
+    <string name="network_lan_title">LAN discovery</string>
+    <string name="network_lan_scanning">Scanning DLNA / SMB / WebDAV / FTP…</string>
+    <string name="network_lan_desc">Auto-discover DLNA &amp; shared hosts on your Wi-Fi</string>
+    <string name="network_lan_found">Found %1$d LAN devices</string>
+    <string name="network_lan_scan">Scan LAN</string>
+    <string name="network_pin_folder">Pin folder</string>
+    <string name="network_folder_pinned">Pinned to quick folders</string>
+    <string name="network_folder_unpinned">Removed from quick folders</string>
+    <string name="network_connect_error">Connection failed</string>
+    <string name="network_dir_empty">Folder is empty</string>
+    <string name="network_dir_empty_desc">No playable videos in this folder</string>
+    <string name="network_has_sub">%1$d sub</string>
+    <string name="network_watched_pos">At %1$s</string>
+    <string name="network_source_name">Display name</string>
+    <string name="network_host">Host IP / domain / URL</string>
+    <string name="network_m3u_url">M3U URL or content</string>
+    <string name="network_port">Port</string>
+    <string name="network_smb_share">Share name</string>
+    <string name="network_webdav_folder">WebDAV folder path</string>
+    <string name="network_base_path">Default folder path</string>
+    <string name="network_anonymous">Anonymous / Guest</string>
+    <string name="network_username">Username</string>
+    <string name="network_password">Password</string>
+    <string name="network_preset_folders">Preset quick folders</string>
+    <string name="network_preset_folders_hint">Save folder paths like /Movies or /Anime for one-tap access</string>
+    <string name="network_folder_alias">Label</string>
+    <string name="network_folder_add">Add folder</string>
+    <string name="network_hide_advanced">Hide advanced options</string>
+    <string name="network_show_advanced">Show advanced options (HTTPS / TLS / encoding / key)</string>
+    <string name="network_use_https">Use HTTPS</string>
+    <string name="network_use_ftps">Enable FTPS (explicit TLS)</string>
+    <string name="network_ignore_ssl">Allow self-signed SSL certificates</string>
+    <string name="network_domain">Domain / workgroup (optional)</string>
+    <string name="network_ftp_pasv">Passive mode (PASV)</string>
+    <string name="network_ftp_encoding">Filename encoding</string>
+    <string name="network_sftp_key">SSH private key PEM (optional)</string>
+    <string name="network_testing">Testing connection…</string>
+    <string name="network_test">Test</string>
+    <string name="network_test_ok">Connected (%1$d items found)</string>
+    <string name="network_test_fail">Connection failed: %1$s</string>
+    <string name="network_err_host">Enter a valid host IP or URL</string>
+    <string name="network_err_smb_share">Enter the SMB share name (e.g. Movies)</string>
 
     <!-- Media info / open with -->
     <string name="action_media_info">Media info</string>

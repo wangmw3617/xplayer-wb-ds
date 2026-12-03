@@ -66,7 +66,7 @@ private data class TabItem(
 private val tabs = listOf(
     TabItem(Routes.HOME, R.string.nav_home, Icons.Default.Home),
     TabItem(Routes.VIDEOS, R.string.nav_videos, XPlayerIcons.Video),
-    TabItem(Routes.FOLDERS, R.string.nav_folders, XPlayerIcons.Folder),
+    TabItem(Routes.NETWORK, R.string.nav_network, XPlayerIcons.CloudNetwork),
     TabItem(Routes.SETTINGS, R.string.nav_settings, Icons.Default.Settings),
 )
 

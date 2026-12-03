@@ -34,10 +34,14 @@ data class NetworkUrlSource(
     val url: String,
     override val displayName: String,
     val headers: Map<String, String> = emptyMap(),
+    val persistentKey: String = url,
+    val subtitles: List<SidecarSubtitle> = emptyList(),
+    val hasAssSubtitle: Boolean = false,
+    val thumbnailUrl: String? = null,
+    override val folderPath: String? = null,
 ) : MediaSource {
-    override val key: String get() = url
+    override val key: String get() = persistentKey
     override val isLocal: Boolean get() = false
-    override val folderPath: String? get() = null
 }
 
 /**

@@ -53,11 +53,11 @@ import com.xplayer.app.ui.common.rememberAppVM
 import com.xplayer.app.ui.components.LocalAppBackdropState
 import com.xplayer.app.ui.components.frostedBackdropSource
 import com.xplayer.app.ui.components.rememberFrostedBackdropState
-import com.xplayer.app.ui.folders.FoldersScreen
 import com.xplayer.app.ui.home.HomeScreen
 import com.xplayer.app.ui.media.MediaInfoScreen
 import com.xplayer.app.ui.navigation.Routes
 import com.xplayer.app.ui.navigation.XPlayerBottomBar
+import com.xplayer.app.ui.network.NetworkMediaScreen
 import com.xplayer.app.ui.permission.rememberStoragePermission
 import com.xplayer.app.ui.player.PlayerActivityBridge
 import com.xplayer.app.ui.player.PlayerScreen
@@ -298,6 +298,13 @@ private fun XPlayerNavHost(
                     },
                     onOpenCodec = { navController.navigate(Routes.CODEC) },
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onOpenNetwork = {
+                        navController.navigate(Routes.NETWORK) {
+                            popUpTo(Routes.HOME) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                     permissionGranted = permission.granted,
                     onRequestPermission = permission.request,
                 )
@@ -311,17 +318,14 @@ private fun XPlayerNavHost(
                     onOpenInfo = { video ->
                         navController.navigate(Routes.mediaInfo("local", video.path, video.title))
                     },
+                    onOpenHiddenFolders = { navController.navigate(Routes.HIDDEN_FOLDERS) },
                 )
             }
 
-            composable(Routes.FOLDERS) {
-                FoldersScreen(
-                    onPlay = { video, start ->
-                        openPlayer("local", video.path, video.title, start, video.hasAssSubtitle)
-                    },
-                    onOpenHiddenFolders = { navController.navigate(Routes.HIDDEN_FOLDERS) },
-                    onOpenInfo = { video ->
-                        navController.navigate(Routes.mediaInfo("local", video.path, video.title))
+            composable(Routes.NETWORK) {
+                NetworkMediaScreen(
+                    onPlayNetwork = { key, title ->
+                        openPlayer("network", key, title, 0L, false)
                     },
                 )
             }

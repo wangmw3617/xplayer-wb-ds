@@ -170,7 +170,11 @@ class MpvEngineImpl(
 
             if (released) return@launch
             val instance = mpv ?: return@launch
-            pendingSidecars = if (source is LocalFileSource) source.subtitles else emptyList()
+            pendingSidecars = when (source) {
+                is LocalFileSource -> source.subtitles
+                is NetworkUrlSource -> source.subtitles
+                is ContentUriSource -> emptyList()
+            }
             sidecarsLoaded = false
             lastTrackCount = -1
             lastAid = null
@@ -190,6 +194,8 @@ class MpvEngineImpl(
                         if (',' in escaped) "\"$escaped\"" else escaped
                     }
                     instance.setOptionString("http-header-fields", fields)
+                } else {
+                    instance.setOptionString("http-header-fields", "")
                 }
                 val target = when (source) {
                     is LocalFileSource -> source.path

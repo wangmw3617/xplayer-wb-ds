@@ -5,7 +5,7 @@ import android.net.Uri
 object Routes {
     const val HOME = "home"
     const val VIDEOS = "videos"
-    const val FOLDERS = "folders"
+    const val NETWORK = "network"
     const val SETTINGS = "settings"
 
     const val APPEARANCE = "settings/appearance"
@@ -22,7 +22,7 @@ object Routes {
 
     const val MEDIA_INFO = "media/info?type={type}&key={key}&title={title}"
 
-    val mainTabs = listOf(HOME, VIDEOS, FOLDERS, SETTINGS)
+    val mainTabs = listOf(HOME, VIDEOS, NETWORK, SETTINGS)
 
     fun player(
         sourceType: String,

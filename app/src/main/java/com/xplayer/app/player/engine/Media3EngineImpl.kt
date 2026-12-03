@@ -184,8 +184,10 @@ class Media3EngineImpl(
         this.subtitleStyle = subtitleStyle
         this.pendingSpeed = speed
         externalSubtitles.clear()
-        if (source is LocalFileSource) {
-            externalSubtitles += source.subtitles
+        when (source) {
+            is LocalFileSource -> externalSubtitles += source.subtitles
+            is NetworkUrlSource -> externalSubtitles += source.subtitles
+            is ContentUriSource -> Unit
         }
         if (!isSameSource) {
             pendingSelectExternalSubPath = null
@@ -261,6 +263,7 @@ class Media3EngineImpl(
         }
         val subtitles = buildList {
             if (source is LocalFileSource) addAll(source.subtitles)
+            if (source is NetworkUrlSource) addAll(source.subtitles)
             addAll(externalSubtitles)
         }.distinctBy { it.path }
         if (subtitles.isNotEmpty()) {

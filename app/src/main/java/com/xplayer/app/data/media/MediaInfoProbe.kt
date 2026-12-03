@@ -7,6 +7,7 @@ import android.media.MediaFormat
 import android.net.Uri
 import android.util.Log
 import com.xplayer.app.data.local.HdrType
+import com.xplayer.app.data.network.RemoteProtocolUri
 import com.xplayer.app.data.scanner.MediaFormatUtils
 import com.xplayer.app.data.scanner.MediaFormatUtils.intOrNull
 import com.xplayer.app.data.scanner.MediaFormatUtils.longOrNull
@@ -254,7 +255,11 @@ object MediaInfoProbe {
         val rawName = when (source) {
             is LocalFileSource -> File(source.path).name
             is ContentUriSource -> resolvedContentName ?: source.displayName
-            is NetworkUrlSource -> source.url.substringBefore('?').substringAfterLast('/')
+            is NetworkUrlSource -> {
+                val parsed = RemoteProtocolUri.parse(source.url)
+                parsed?.path?.substringAfterLast('/')
+                    ?: source.url.substringBefore('?').substringAfterLast('/')
+            }
         }
         val ext = rawName.substringAfterLast('.', "").lowercase(Locale.US)
         if (ext in KNOWN_CONTAINER_EXTS) return ext.uppercase(Locale.US)

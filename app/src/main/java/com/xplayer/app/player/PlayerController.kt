@@ -15,6 +15,7 @@ import com.xplayer.app.data.repository.ShaderRepository
 import com.xplayer.app.data.source.ContentUriSource
 import com.xplayer.app.data.source.LocalFileSource
 import com.xplayer.app.data.source.MediaSource
+import com.xplayer.app.data.source.NetworkUrlSource
 import com.xplayer.app.data.source.SidecarSubtitle
 import com.xplayer.app.player.engine.EngineAvailability
 import com.xplayer.app.player.engine.EngineRouter
@@ -499,6 +500,7 @@ class PlayerController(
             audioTrackId = uiState.selectedAudioId,
             subtitleTrackId = uiState.selectedSubtitleId,
             tracksLoaded = uiState.ready,
+            thumbnailPath = (src as? NetworkUrlSource)?.thumbnailUrl,
             folderPath = src.folderPath,
         )
     }

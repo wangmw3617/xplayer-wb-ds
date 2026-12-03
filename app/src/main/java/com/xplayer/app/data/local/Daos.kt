@@ -145,3 +145,25 @@ interface MpvShaderDao {
     @Query("DELETE FROM mpv_shaders WHERE id = :id")
     suspend fun delete(id: Long)
 }
+
+@Dao
+interface NetworkSourceDao {
+
+    @Query("SELECT * FROM network_sources ORDER BY lastConnectedAt DESC, createdAt DESC, id DESC")
+    fun observeAll(): Flow<List<NetworkSourceEntity>>
+
+    @Query("SELECT * FROM network_sources WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): NetworkSourceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: NetworkSourceEntity): Long
+
+    @Query("UPDATE network_sources SET lastConnectedAt = :timestamp WHERE id = :id")
+    suspend fun touch(id: Long, timestamp: Long)
+
+    @Query("UPDATE network_sources SET pinnedFoldersJson = :json WHERE id = :id")
+    suspend fun updatePinnedFolders(id: Long, json: String?)
+
+    @Query("DELETE FROM network_sources WHERE id = :id")
+    suspend fun delete(id: Long)
+}

@@ -143,7 +143,7 @@ object SubtitleFinder {
             .toList()
     }
 
-    private fun matchesBase(subBase: String, videoBase: String): Boolean =
+    fun matchesBase(subBase: String, videoBase: String): Boolean =
         subBase == videoBase ||
             subBase.startsWith("$videoBase.") ||
             subBase.startsWith("${videoBase}_") ||
