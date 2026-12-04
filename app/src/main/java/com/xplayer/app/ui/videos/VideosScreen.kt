@@ -72,7 +72,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
@@ -91,6 +90,7 @@ import com.xplayer.app.ui.common.rememberAppVM
 import com.xplayer.app.ui.components.ChevronTrailing
 import com.xplayer.app.ui.components.EmptyState
 import com.xplayer.app.ui.components.MicroBadge
+import com.xplayer.app.ui.components.RecommendedVideoCarouselCard
 import com.xplayer.app.ui.components.Thumbnail
 import com.xplayer.app.ui.components.VideoBadgeRow
 import com.xplayer.app.ui.icons.XPlayerIcons
@@ -398,8 +398,16 @@ fun VideosScreen(
                                         key = { "rec:${it.item.video.id}" },
                                         contentType = { "recommendedCard" },
                                     ) { rec ->
-                                        RecommendedVideoCard(
-                                            rec = rec,
+                                        RecommendedVideoCarouselCard(
+                                            title = rec.item.video.title,
+                                            subtitle = listOfNotNull(
+                                                rec.folderName.takeIf { it.isNotBlank() },
+                                                rec.item.resolutionLabel.takeIf { it.isNotEmpty() },
+                                            ).joinToString(" · "),
+                                            durationLabel = rec.item.durationLabel,
+                                            thumbnailPath = rec.item.video.thumbnailPath,
+                                            progress = rec.item.progress,
+                                            reason = rec.reason,
                                             onClick = { onPlay(rec.item.video, rec.item.positionMs) },
                                             onLongClick = { selectedPath = rec.item.video.path },
                                         )
@@ -575,112 +583,6 @@ private fun HiddenFoldersBanner(count: Int, onClick: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             ChevronTrailing(count.toString())
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun RecommendedVideoCard(
-    rec: RecommendedVideoItem,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-) {
-    val reasonLabel = when (rec.reason) {
-        RecommendReason.CONTINUE -> stringResource(R.string.videos_rec_continue)
-        RecommendReason.NEXT_UP -> stringResource(R.string.videos_rec_next_up)
-        RecommendReason.HIGH_SPEC -> stringResource(R.string.videos_rec_high_spec)
-        RecommendReason.RECENT -> stringResource(R.string.videos_rec_recent)
-    }
-    val badgeColor = when (rec.reason) {
-        RecommendReason.CONTINUE, RecommendReason.NEXT_UP -> MaterialTheme.colorScheme.primary
-        RecommendReason.HIGH_SPEC -> MaterialTheme.colorScheme.tertiary
-        RecommendReason.RECENT -> MaterialTheme.colorScheme.secondary
-    }
-
-    Card(
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier
-            .width(226.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-    ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
-            ) {
-                Thumbnail(
-                    path = rec.item.video.thumbnailPath,
-                    shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent, Color.Black.copy(alpha = 0.65f)),
-                            ),
-                        ),
-                )
-                MicroBadge(
-                    text = reasonLabel,
-                    container = badgeColor.copy(alpha = 0.92f),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp),
-                )
-                Surface(
-                    color = Color.Black.copy(alpha = 0.64f),
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp),
-                ) {
-                    Text(
-                        text = rec.item.durationLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
-                if (rec.item.progress > 0.01f) {
-                    LinearProgressIndicator(
-                        progress = { rec.item.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(3.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.White.copy(alpha = 0.22f),
-                    )
-                }
-            }
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                Text(
-                    text = rec.item.video.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = listOfNotNull(
-                        rec.folderName,
-                        rec.item.resolutionLabel.takeIf { it.isNotEmpty() },
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }

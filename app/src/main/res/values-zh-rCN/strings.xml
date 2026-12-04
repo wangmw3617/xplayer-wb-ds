@@ -14,6 +14,8 @@
     <string name="common_retry">重试</string>
     <string name="common_loading">加载中…</string>
     <string name="common_zero">归零</string>
+    <string name="common_search">搜索</string>
+    <string name="common_refresh">刷新</string>
 
     <string name="nav_home">首页</string>
     <string name="nav_videos">媒体库</string>
@@ -488,4 +490,48 @@
     <string name="info_empty_tracks">没有轨道信息</string>
     <string name="player_engine_uri_media3_only">外部文件仅支持 Media3 内核</string>
     <string name="player_open_unsupported">无法打开该文件</string>
+
+    <!-- 首页分组与红果短剧 -->
+    <string name="home_latest_playback">最近播放</string>
+    <string name="home_latest_empty">暂无最近播放</string>
+    <string name="home_latest_empty_desc">点击浏览本地媒体库，或下方畅看热门短剧</string>
+    <string name="home_completed_tap_replay">已看完 · 点击重新播放</string>
+    <string name="home_history">历史播放</string>
+    <string name="home_local_recommend">本地视频推荐</string>
+    <string name="home_drama_recommend">短剧推荐</string>
+    <string name="home_see_all">全部</string>
+
+    <string name="hongguo_title">红果短剧</string>
+    <string name="hongguo_badge">红果</string>
+    <string name="hongguo_enter_channel">进入红果</string>
+    <string name="hongguo_more_card_title">全部短剧</string>
+    <string name="hongguo_more_card_desc">搜索 · 热榜 · 筛选 · 上新</string>
+    <string name="hongguo_loading_home">正在加载热门短剧…</string>
+    <string name="hongguo_empty">暂无短剧内容</string>
+    <string name="hongguo_load_failed">加载失败：%1$s</string>
+    <string name="hongguo_load_more">加载更多</string>
+    <string name="hongguo_tab_discover">发现</string>
+    <string name="hongguo_tab_ranking">排行</string>
+    <string name="hongguo_tab_filter">筛选</string>
+    <string name="hongguo_tab_new">上新</string>
+    <string name="hongguo_search_hint">搜索短剧、演员或题材</string>
+    <string name="hongguo_guess_watch">猜你想看</string>
+    <string name="hongguo_clear_filters">重置筛选</string>
+    <string name="hongguo_promoted_tag">推荐</string>
+    <string name="hongguo_status_online">已上线</string>
+    <string name="hongguo_status_upcoming">即将上线</string>
+    <string name="hongguo_episode_total">全 %1$d 集</string>
+    <string name="hongguo_episodes_count">全部选集 (%1$d)</string>
+    <string name="hongguo_no_episodes">暂无可播放分集</string>
+    <string name="hongguo_play_ep">播放第 %1$d 集</string>
+    <string name="hongguo_heat_value">热度 %1$s</string>
+    <string name="hongguo_season_num">第 %1$d 季</string>
+    <string name="hongguo_sort_asc">正序</string>
+    <string name="hongguo_sort_desc">倒序</string>
+    <string name="hongguo_similar_dramas">相似短剧推荐</string>
+    <string name="hongguo_followers">%1$s 粉丝</string>
+    <string name="hongguo_likes">%1$s 获赞</string>
+    <string name="hongguo_reset_device">重置匿名设备</string>
+    <string name="hongguo_reset_device_done">已重置匿名设备身份</string>
+    <string name="hongguo_reset_device_fail">重置失败</string>
 </resources>

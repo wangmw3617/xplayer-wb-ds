@@ -1,8 +1,10 @@
 package com.xplayer.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,11 +26,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -40,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
@@ -56,6 +64,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.xplayer.app.R
 import com.xplayer.app.data.local.HdrType
+import com.xplayer.app.data.repository.RecommendReason
 import com.xplayer.app.ui.icons.XPlayerIcons
 import com.xplayer.app.util.Formatters
 import java.io.File
@@ -686,6 +695,155 @@ private fun OptionSliderSheet(
                 }
             }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+fun MediaSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    badge: String? = null,
+    actionLabel: String? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    val rowModifier = modifier
+        .fillMaxWidth()
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .padding(horizontal = 24.dp, vertical = 4.dp)
+
+    Row(
+        modifier = rowModifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        if (!badge.isNullOrBlank()) {
+            Spacer(Modifier.width(8.dp))
+            MicroBadge(
+                text = badge,
+                container = MaterialTheme.colorScheme.primaryContainer,
+                content = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        if (onClick != null) {
+            ChevronTrailing(text = actionLabel)
+        }
+    }
+}
+
+/** 首页与媒体库共用的本地推荐横向卡片 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun RecommendedVideoCarouselCard(
+    title: String,
+    subtitle: String,
+    durationLabel: String,
+    thumbnailPath: String?,
+    progress: Float,
+    reason: RecommendReason,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
+) {
+    val reasonLabel = when (reason) {
+        RecommendReason.CONTINUE -> stringResource(R.string.videos_rec_continue)
+        RecommendReason.NEXT_UP -> stringResource(R.string.videos_rec_next_up)
+        RecommendReason.HIGH_SPEC -> stringResource(R.string.videos_rec_high_spec)
+        RecommendReason.RECENT -> stringResource(R.string.videos_rec_recent)
+    }
+    val badgeColor = when (reason) {
+        RecommendReason.CONTINUE, RecommendReason.NEXT_UP -> MaterialTheme.colorScheme.primary
+        RecommendReason.HIGH_SPEC -> MaterialTheme.colorScheme.tertiary
+        RecommendReason.RECENT -> MaterialTheme.colorScheme.secondary
+    }
+
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier
+            .width(226.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f),
+            ) {
+                Thumbnail(
+                    path = thumbnailPath,
+                    shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent, Color.Black.copy(alpha = 0.65f)),
+                            ),
+                        ),
+                )
+                MicroBadge(
+                    text = reasonLabel,
+                    container = badgeColor.copy(alpha = 0.92f),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp),
+                )
+                if (durationLabel.isNotBlank()) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.64f),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp),
+                    ) {
+                        Text(
+                            text = durationLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+                if (progress > 0.01f) {
+                    LinearProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(3.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.White.copy(alpha = 0.22f),
+                    )
+                }
+            }
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

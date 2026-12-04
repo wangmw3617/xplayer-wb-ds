@@ -43,6 +43,7 @@ import androidx.navigation.navArgument
 import com.xplayer.app.data.datastore.AnimationLevel
 import com.xplayer.app.data.datastore.AppSettings
 import com.xplayer.app.data.datastore.BottomBarStyle
+import com.xplayer.app.data.hongguo.HongguoUri
 import com.xplayer.app.data.local.PlaybackHistoryEntity
 import com.xplayer.app.data.local.SourceType
 import com.xplayer.app.data.source.ContentUriSource
@@ -54,6 +55,7 @@ import com.xplayer.app.ui.components.LocalAppBackdropState
 import com.xplayer.app.ui.components.frostedBackdropSource
 import com.xplayer.app.ui.components.rememberFrostedBackdropState
 import com.xplayer.app.ui.home.HomeScreen
+import com.xplayer.app.ui.hongguo.HongguoScreen
 import com.xplayer.app.ui.media.MediaInfoScreen
 import com.xplayer.app.ui.navigation.Routes
 import com.xplayer.app.ui.navigation.XPlayerBottomBar
@@ -285,17 +287,30 @@ private fun XPlayerNavHost(
             composable(Routes.HOME) {
                 HomeScreen(
                     onResumeHistory = { entry: PlaybackHistoryEntity ->
-                        openPlayer(
-                            if (entry.sourceType == SourceType.LOCAL) "local" else "network",
-                            entry.mediaId,
-                            entry.title,
-                            0L,
-                            false,
-                        )
+                        val sourceType = when {
+                            entry.sourceType == SourceType.LOCAL -> "local"
+                            HongguoUri.isHongguoKey(entry.mediaId) -> "hongguo"
+                            else -> "network"
+                        }
+                        openPlayer(sourceType, entry.mediaId, entry.title, 0L, false)
+                    },
+                    onPlayLocal = { video, startMs ->
+                        openPlayer("local", video.path, video.title, startMs, video.hasAssSubtitle)
+                    },
+                    onPlayHongguo = { key, title ->
+                        openPlayer("hongguo", key, title, 0L, false)
                     },
                     onPlayNetwork = { url, title ->
                         openPlayer("network", url, title?.takeIf { it.isNotBlank() } ?: url, 0L, false)
                     },
+                    onOpenLibrary = {
+                        navController.navigate(Routes.VIDEOS) {
+                            popUpTo(Routes.HOME) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onOpenHongguo = { navController.navigate(Routes.HONGGUO) },
                     onOpenCodec = { navController.navigate(Routes.CODEC) },
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     onOpenNetwork = {
@@ -326,6 +341,15 @@ private fun XPlayerNavHost(
                 NetworkMediaScreen(
                     onPlayNetwork = { key, title ->
                         openPlayer("network", key, title, 0L, false)
+                    },
+                )
+            }
+
+            composable(Routes.HONGGUO) {
+                HongguoScreen(
+                    onBack = { navController.popBackStack() },
+                    onPlayEpisode = { key, title ->
+                        openPlayer("hongguo", key, title, 0L, false)
                     },
                 )
             }

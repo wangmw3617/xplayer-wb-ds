@@ -38,6 +38,8 @@ data class NetworkUrlSource(
     val subtitles: List<SidecarSubtitle> = emptyList(),
     val hasAssSubtitle: Boolean = false,
     val thumbnailUrl: String? = null,
+    val decryptionKey: String? = null,
+    val extraAudioUrl: String? = null,
     override val folderPath: String? = null,
 ) : MediaSource {
     override val key: String get() = persistentKey

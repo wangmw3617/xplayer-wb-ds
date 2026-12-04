@@ -6,6 +6,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.util.Log
+import com.xplayer.app.data.hongguo.HongguoUri
 import com.xplayer.app.data.local.HdrType
 import com.xplayer.app.data.network.RemoteProtocolUri
 import com.xplayer.app.data.scanner.MediaFormatUtils
@@ -390,7 +391,31 @@ object MediaInfoProbe {
                 )
             }
 
-            "network" -> NetworkUrlSource(url = key, displayName = title.ifBlank { key })
+            "hongguo" -> {
+                val parsed = HongguoUri.parse(key)
+                NetworkUrlSource(
+                    url = key,
+                    displayName = title.ifBlank { parsed?.seriesTitle ?: key },
+                    persistentKey = key,
+                    thumbnailUrl = parsed?.coverUrl?.takeIf { it.isNotBlank() },
+                    folderPath = parsed?.seriesTitle?.takeIf { it.isNotBlank() } ?: "红果短剧",
+                )
+            }
+
+            "network" -> {
+                if (HongguoUri.isHongguoKey(key)) {
+                    val parsed = HongguoUri.parse(key)
+                    NetworkUrlSource(
+                        url = key,
+                        displayName = title.ifBlank { parsed?.seriesTitle ?: key },
+                        persistentKey = key,
+                        thumbnailUrl = parsed?.coverUrl?.takeIf { it.isNotBlank() },
+                        folderPath = parsed?.seriesTitle?.takeIf { it.isNotBlank() } ?: "红果短剧",
+                    )
+                } else {
+                    NetworkUrlSource(url = key, displayName = title.ifBlank { key })
+                }
+            }
 
             else -> {
                 val file = File(key)

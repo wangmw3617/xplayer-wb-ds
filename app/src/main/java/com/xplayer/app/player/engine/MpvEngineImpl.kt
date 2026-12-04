@@ -74,6 +74,8 @@ class MpvEngineImpl(
     private var initialized = false
     private var pendingSidecars: List<SidecarSubtitle> = emptyList()
     private var sidecarsLoaded = false
+    private var pendingExtraAudioUrl: String? = null
+    private var extraAudioLoaded = false
     private var preciseSeek = false
     private var userVolume = 1f
     private var duckMultiplier = 1f
@@ -176,6 +178,8 @@ class MpvEngineImpl(
                 is ContentUriSource -> emptyList()
             }
             sidecarsLoaded = false
+            pendingExtraAudioUrl = (source as? NetworkUrlSource)?.extraAudioUrl?.takeIf { it.isNotBlank() }
+            extraAudioLoaded = false
             lastTrackCount = -1
             lastAid = null
             lastSid = null
@@ -196,6 +200,13 @@ class MpvEngineImpl(
                     instance.setOptionString("http-header-fields", fields)
                 } else {
                     instance.setOptionString("http-header-fields", "")
+                }
+                val decKey = (source as? NetworkUrlSource)?.decryptionKey?.trim().orEmpty()
+                runCatching {
+                    instance.setOptionString(
+                        "demuxer-lavf-o",
+                        if (decKey.isNotEmpty()) "decryption_key=$decKey" else "",
+                    )
                 }
                 val target = when (source) {
                     is LocalFileSource -> source.path
@@ -491,6 +502,14 @@ class MpvEngineImpl(
 
         val ready = duration > 0.0 || width > 0 || !paused || rawPosition != null
         val trackCount = mpv.getPropertyInt("track-list/count") ?: 0
+        if (ready && !extraAudioLoaded) {
+            extraAudioLoaded = true
+            pendingExtraAudioUrl?.let { audioUrl ->
+                runCatching { mpv.command("audio-add", audioUrl, "select") }
+                    .onFailure { Log.w(TAG, "load extra audio failed: ${it.message}") }
+            }
+            lastTrackCount = -1
+        }
         if (ready && !sidecarsLoaded) {
             sidecarsLoaded = true
             loadPendingSidecars(mpv)

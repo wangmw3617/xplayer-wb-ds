@@ -17,6 +17,7 @@ object Routes {
     const val CODEC = "settings/codec"
     const val HIDDEN_FOLDERS = "settings/hidden"
     const val ABOUT = "settings/about"
+    const val HONGGUO = "hongguo"
 
     const val PLAYER = "player?type={type}&key={key}&title={title}&start={start}&ass={ass}"
 

@@ -5,17 +5,31 @@ import androidx.lifecycle.viewModelScope
 import com.xplayer.app.AppContainer
 import com.xplayer.app.data.local.PlaybackHistoryEntity
 import com.xplayer.app.data.local.StreamUrlEntity
+import com.xplayer.app.data.repository.LocalRecommendation
+import com.xplayer.app.data.repository.LocalRecommendationEngine
 import com.xplayer.app.data.repository.PlaybackRepository
 import com.xplayer.app.data.repository.StreamRepository
 import com.xplayer.app.data.scanner.ScanState
+import com.xplayer.app.util.Formatters
+import dev.openhongguo.SeriesSummary
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+data class HomeRecommendedVideo(
+    val recommendation: LocalRecommendation,
+    val subtitle: String,
+    val durationLabel: String,
+    val progress: Float,
+    val positionMs: Long,
+)
 
 class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -47,14 +61,55 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** 首页顶部「最近播放」英雄卡：优先未播完记录，否则取最近一次播放 */
+    val latestPlayback: StateFlow<PlaybackHistoryEntity?> = combine(
+        continueWatching,
+        recent,
+    ) { cont, recents ->
+        cont ?: recents.firstOrNull()
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** 首页「本地视频推荐」列表，与媒体库共用 LocalRecommendationEngine */
+    val localRecommendations: StateFlow<List<HomeRecommendedVideo>> = combine(
+        container.videoRepository.videos,
+        history,
+    ) { videoList, historyList ->
+        LocalRecommendationEngine.recommend(videoList, historyList, limit = 10).map { rec ->
+            val res = Formatters.resolutionLabel(rec.video.width, rec.video.height)
+            HomeRecommendedVideo(
+                recommendation = rec,
+                subtitle = listOfNotNull(
+                    rec.folderName.takeIf { it.isNotBlank() },
+                    res.takeIf { it.isNotEmpty() },
+                ).joinToString(" · "),
+                durationLabel = Formatters.duration(rec.video.durationMs),
+                progress = rec.history?.progress ?: 0f,
+                positionMs = rec.history?.lastPositionMs ?: 0L,
+            )
+        }
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _dramaRecommendations = MutableStateFlow<List<SeriesSummary>>(emptyList())
+    val dramaRecommendations: StateFlow<List<SeriesSummary>> = _dramaRecommendations.asStateFlow()
+
+    private val _dramaLoading = MutableStateFlow(false)
+    val dramaLoading: StateFlow<Boolean> = _dramaLoading.asStateFlow()
+
+    private val _dramaError = MutableStateFlow<String?>(null)
+    val dramaError: StateFlow<String?> = _dramaError.asStateFlow()
+
     val recentThumbnails: StateFlow<Map<String, String?>> = combine(
         recent,
-        continueWatching,
+        latestPlayback,
         container.videoRepository.videos,
-    ) { recentList, continueItem, videoList ->
+    ) { recentList, heroItem, videoList ->
         val needed = HashSet<String>(recentList.size + 1)
-        if (continueItem != null && continueItem.thumbnailPath == null) {
-            needed += continueItem.mediaId
+        if (heroItem != null && heroItem.thumbnailPath == null) {
+            needed += heroItem.mediaId
         }
         recentList.forEach { entry ->
             if (entry.thumbnailPath == null) needed += entry.mediaId
@@ -71,6 +126,25 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    init {
+        refreshDramas(forceRefresh = false)
+    }
+
+    fun refreshDramas(forceRefresh: Boolean = true) {
+        if (_dramaLoading.value) return
+        viewModelScope.launch {
+            _dramaLoading.value = true
+            _dramaError.value = null
+            val result = container.hongguoRepository.loadHomeRecommendations(forceRefresh = forceRefresh)
+            result.onSuccess { list ->
+                _dramaRecommendations.value = list
+            }.onFailure { err ->
+                _dramaError.value = err.message ?: err.javaClass.simpleName
+            }
+            _dramaLoading.value = false
+        }
+    }
 
     fun scan() {
         container.mediaScanner.triggerScan()

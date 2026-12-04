@@ -33,6 +33,12 @@ object EngineRouter {
         if (!EngineAvailability.mpvAvailable || source is ContentUriSource) {
             return EngineDecision(EngineType.MEDIA3)
         }
+        // 受 cenc-aes-ctr 保护或分体音轨流需走 libmpv（demuxer-lavf decryption_key / audio-add）
+        if (source is NetworkUrlSource &&
+            (!source.decryptionKey.isNullOrBlank() || !source.extraAudioUrl.isNullOrBlank())
+        ) {
+            return EngineDecision(EngineType.MPV)
+        }
         if (preferred != null) {
             return EngineDecision(preferred)
         }

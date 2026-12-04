@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -62,23 +63,34 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xplayer.app.R
+import com.xplayer.app.data.hongguo.HongguoUri
 import com.xplayer.app.data.local.PlaybackHistoryEntity
 import com.xplayer.app.data.local.StreamUrlEntity
+import com.xplayer.app.data.local.VideoEntity
 import com.xplayer.app.ui.common.rememberAppVM
 import com.xplayer.app.ui.components.ChevronTrailing
+import com.xplayer.app.ui.components.MediaSectionHeader
 import com.xplayer.app.ui.components.MicroBadge
+import com.xplayer.app.ui.components.RecommendedVideoCarouselCard
 import com.xplayer.app.ui.components.Thumbnail
+import com.xplayer.app.ui.hongguo.HongguoPosterCard
+import com.xplayer.app.ui.hongguo.HongguoSeriesSheet
 import com.xplayer.app.ui.icons.XPlayerIcons
 import com.xplayer.app.ui.navigation.bottomBarListPadding
 import com.xplayer.app.ui.network.DirectStreamEditorDialog
 import com.xplayer.app.ui.network.STREAM_URL_REGEX
 import com.xplayer.app.ui.permission.PermissionBanner
 import com.xplayer.app.util.Formatters
+import dev.openhongguo.SeriesSummary
 
 @Composable
 fun HomeScreen(
     onResumeHistory: (PlaybackHistoryEntity) -> Unit,
+    onPlayLocal: (video: VideoEntity, startMs: Long) -> Unit,
+    onPlayHongguo: (key: String, title: String) -> Unit,
     onPlayNetwork: (url: String, title: String?) -> Unit,
+    onOpenLibrary: () -> Unit,
+    onOpenHongguo: () -> Unit,
     onOpenCodec: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenNetwork: () -> Unit = {},
@@ -90,10 +102,15 @@ fun HomeScreen(
     val recentThumbnails by viewModel.recentThumbnails.collectAsState()
     val streams by viewModel.streams.collectAsState()
     val scanState by viewModel.scanState.collectAsState()
-    val continueWatching by viewModel.continueWatching.collectAsState()
+    val latestPlayback by viewModel.latestPlayback.collectAsState()
     val recent by viewModel.recent.collectAsState()
+    val localRecommendations by viewModel.localRecommendations.collectAsState()
+    val dramaRecommendations by viewModel.dramaRecommendations.collectAsState()
+    val dramaLoading by viewModel.dramaLoading.collectAsState()
+    val dramaError by viewModel.dramaError.collectAsState()
 
     var pendingRemoveHistory by remember { mutableStateOf<PlaybackHistoryEntity?>(null) }
+    var selectedDrama by remember { mutableStateOf<SeriesSummary?>(null) }
 
     LazyColumn(
         modifier = Modifier
@@ -122,21 +139,29 @@ fun HomeScreen(
             }
         }
 
-        continueWatching?.let { entry ->
-            item(key = "continue", contentType = "continue") {
-                SectionTitle(stringResource(R.string.home_continue))
-                Spacer(Modifier.height(8.dp))
+        // 1. 最近播放
+        item(key = "latest_header", contentType = "sectionTitle") {
+            MediaSectionHeader(title = stringResource(R.string.home_latest_playback))
+        }
+        item(key = "latest_card", contentType = "latestCard") {
+            val hero = latestPlayback
+            if (hero != null) {
                 ContinueWatchingCard(
-                    entry = entry,
-                    thumbnail = entry.thumbnailPath ?: recentThumbnails[entry.mediaId],
-                    onClick = { onResumeHistory(entry) },
+                    entry = hero,
+                    thumbnail = hero.thumbnailPath
+                        ?: recentThumbnails[hero.mediaId]
+                        ?: HongguoUri.parse(hero.mediaId)?.coverUrl?.takeIf { it.isNotBlank() },
+                    onClick = { onResumeHistory(hero) },
                 )
+            } else {
+                LatestEmptyCard(onOpenLibrary = onOpenLibrary)
             }
         }
 
+        // 2. 历史播放
         if (recent.isNotEmpty()) {
             item(key = "recent_header", contentType = "sectionTitle") {
-                SectionTitle(stringResource(R.string.home_recent))
+                MediaSectionHeader(title = stringResource(R.string.home_history))
             }
             item(key = "recent_list", contentType = "recentList") {
                 LazyRow(
@@ -150,7 +175,9 @@ fun HomeScreen(
                     ) { entry ->
                         RecentCard(
                             entry = entry,
-                            thumbnail = entry.thumbnailPath ?: recentThumbnails[entry.mediaId],
+                            thumbnail = entry.thumbnailPath
+                                ?: recentThumbnails[entry.mediaId]
+                                ?: HongguoUri.parse(entry.mediaId)?.coverUrl?.takeIf { it.isNotBlank() },
                             onClick = { onResumeHistory(entry) },
                             onRemove = { pendingRemoveHistory = entry },
                         )
@@ -159,8 +186,114 @@ fun HomeScreen(
             }
         }
 
+        // 3. 本地视频推荐
+        item(key = "local_rec_header", contentType = "sectionTitle") {
+            MediaSectionHeader(
+                title = stringResource(R.string.home_local_recommend),
+                actionLabel = if (videoCount > 0) stringResource(R.string.home_see_all) else null,
+                onClick = if (videoCount > 0) onOpenLibrary else null,
+            )
+        }
+        if (localRecommendations.isNotEmpty()) {
+            item(key = "local_rec_list", contentType = "localRecList") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(
+                        items = localRecommendations,
+                        key = { "home_rec:${it.recommendation.video.id}" },
+                        contentType = { "localRecCard" },
+                    ) { item ->
+                        RecommendedVideoCarouselCard(
+                            title = item.recommendation.video.title,
+                            subtitle = item.subtitle,
+                            durationLabel = item.durationLabel,
+                            thumbnailPath = item.recommendation.video.thumbnailPath,
+                            progress = item.progress,
+                            reason = item.recommendation.reason,
+                            onClick = { onPlayLocal(item.recommendation.video, item.positionMs) },
+                        )
+                    }
+                }
+            }
+        } else if (videoCount == 0 && !scanState.scanning) {
+            item(key = "empty", contentType = "empty") {
+                EmptyLibraryCard(
+                    permissionGranted = permissionGranted,
+                    onScan = viewModel::scan,
+                    onRequestPermission = onRequestPermission,
+                    onOpenSettings = onOpenSettings,
+                )
+            }
+        }
+
+        // 4. 短剧推荐（点击标题进入红果短剧频道页）
+        item(key = "drama_header", contentType = "sectionTitle") {
+            MediaSectionHeader(
+                title = stringResource(R.string.home_drama_recommend),
+                badge = stringResource(R.string.hongguo_badge),
+                actionLabel = stringResource(R.string.hongguo_enter_channel),
+                onClick = onOpenHongguo,
+            )
+        }
+        item(key = "drama_content", contentType = "dramaContent") {
+            when {
+                dramaRecommendations.isNotEmpty() -> {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(
+                            items = dramaRecommendations,
+                            key = { "drama:${it.id}" },
+                            contentType = { "dramaPoster" },
+                        ) { drama ->
+                            HongguoPosterCard(
+                                title = drama.title,
+                                coverUrl = drama.coverUrl,
+                                badge = drama.category,
+                                subtitle = if (drama.episodeCount > 0) {
+                                    stringResource(R.string.hongguo_episode_total, drama.episodeCount)
+                                } else {
+                                    drama.author
+                                },
+                                cardWidth = 128.dp,
+                                onClick = { selectedDrama = drama },
+                            )
+                        }
+                        item(key = "drama_more_card", contentType = "dramaMoreCard") {
+                            MoreDramasCard(onClick = onOpenHongguo)
+                        }
+                    }
+                }
+
+                dramaLoading -> {
+                    DramaStatusCard(
+                        loading = true,
+                        message = stringResource(R.string.hongguo_loading_home),
+                        onRetry = null,
+                        onOpenHongguo = onOpenHongguo,
+                    )
+                }
+
+                else -> {
+                    DramaStatusCard(
+                        loading = false,
+                        message = dramaError ?: stringResource(R.string.hongguo_empty),
+                        onRetry = { viewModel.refreshDramas(forceRefresh = true) },
+                        onOpenHongguo = onOpenHongguo,
+                    )
+                }
+            }
+        }
+
         item(key = "network", contentType = "network") {
-            SectionTitle(stringResource(R.string.home_network))
+            MediaSectionHeader(
+                title = stringResource(R.string.home_network),
+                actionLabel = stringResource(R.string.home_see_all),
+                onClick = onOpenNetwork,
+            )
             Spacer(Modifier.height(8.dp))
             NetworkCard(
                 streams = streams,
@@ -179,17 +312,17 @@ fun HomeScreen(
         item(key = "codec", contentType = "codec") {
             CodecPanelCard(onClick = onOpenCodec)
         }
+    }
 
-        if (videoCount == 0 && !scanState.scanning) {
-            item(key = "empty", contentType = "empty") {
-                EmptyLibraryCard(
-                    permissionGranted = permissionGranted,
-                    onScan = viewModel::scan,
-                    onRequestPermission = onRequestPermission,
-                    onOpenSettings = onOpenSettings,
-                )
-            }
-        }
+    selectedDrama?.let { drama ->
+        HongguoSeriesSheet(
+            seriesId = drama.id,
+            previewTitle = drama.title,
+            previewCover = drama.coverUrl,
+            previewMeta = drama.category,
+            onDismiss = { selectedDrama = null },
+            onPlayEpisode = onPlayHongguo,
+        )
     }
 
     pendingRemoveHistory?.let { entry ->
@@ -261,22 +394,17 @@ private fun HomeHeader(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.padding(horizontal = 24.dp),
-    )
-}
-
-@Composable
 private fun ContinueWatchingCard(
     entry: PlaybackHistoryEntity,
     thumbnail: String?,
     onClick: () -> Unit,
 ) {
+    val remainingMs = (entry.durationMs - entry.lastPositionMs).coerceAtLeast(0L)
+    val subtitleText = if (entry.completed || remainingMs == 0L) {
+        stringResource(R.string.home_completed_tap_replay)
+    } else {
+        stringResource(R.string.home_remaining, Formatters.duration(remainingMs))
+    }
     Card(
         onClick = onClick,
         modifier = Modifier
@@ -309,15 +437,16 @@ private fun ContinueWatchingCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MicroBadge(
-                        text = entry.preferredEngine ?: "Media3",
+                        text = if (HongguoUri.isHongguoKey(entry.mediaId)) {
+                            stringResource(R.string.hongguo_badge)
+                        } else {
+                            entry.preferredEngine ?: "Media3"
+                        },
                         container = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = stringResource(
-                            R.string.home_remaining,
-                            Formatters.duration((entry.durationMs - entry.lastPositionMs).coerceAtLeast(0)),
-                        ),
+                        text = subtitleText,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.85f),
                     )
@@ -706,6 +835,142 @@ private fun EmptyLibraryCard(
             TextButton(onClick = onOpenSettings) {
                 Text(stringResource(R.string.settings_title))
             }
+        }
+    }
+}
+
+@Composable
+private fun LatestEmptyCard(onOpenLibrary: () -> Unit) {
+    Card(
+        onClick = onOpenLibrary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.home_latest_empty),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = stringResource(R.string.home_latest_empty_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            ChevronTrailing()
+        }
+    }
+}
+
+@Composable
+private fun MoreDramasCard(onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier
+            .width(120.dp)
+            .height(222.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = XPlayerIcons.Video,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.hongguo_more_card_title),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.hongguo_more_card_desc),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DramaStatusCard(
+    loading: Boolean,
+    message: String,
+    onRetry: (() -> Unit)?,
+    onOpenHongguo: () -> Unit,
+) {
+    Card(
+        onClick = onOpenHongguo,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (loading) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(12.dp))
+            }
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (onRetry != null) {
+                TextButton(onClick = onRetry) {
+                    Text(stringResource(R.string.common_retry))
+                }
+            }
+            ChevronTrailing()
         }
     }
 }

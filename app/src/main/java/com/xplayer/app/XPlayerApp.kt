@@ -2,6 +2,7 @@ package com.xplayer.app
 
 import android.app.Application
 import com.xplayer.app.data.datastore.SettingsRepository
+import com.xplayer.app.data.hongguo.HongguoRepository
 import com.xplayer.app.data.local.XPlayerDatabase
 import com.xplayer.app.data.network.NetworkSourceRepository
 import com.xplayer.app.data.network.NetworkStreamProxy
@@ -75,6 +76,8 @@ class AppContainer(private val app: Application) {
     val networkSourceRepository: NetworkSourceRepository by lazy {
         NetworkSourceRepository(app, database.networkSourceDao(), networkStreamProxy)
     }
+
+    val hongguoRepository: HongguoRepository by lazy { HongguoRepository(app) }
 
     val mediaScanner: MediaScanner by lazy {
         MediaScanner(app, appScope, videoRepository, folderRepository)

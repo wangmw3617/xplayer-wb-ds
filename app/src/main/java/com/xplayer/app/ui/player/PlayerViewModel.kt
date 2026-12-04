@@ -13,6 +13,8 @@ import com.xplayer.app.data.datastore.AppSettings
 import com.xplayer.app.data.datastore.AspectMode
 import com.xplayer.app.data.datastore.RotationMode
 import com.xplayer.app.data.datastore.SubtitlePrefs
+import com.xplayer.app.data.hongguo.HongguoUri
+import com.xplayer.app.data.local.PlaybackHistoryEntity
 import com.xplayer.app.data.local.SourceType
 import com.xplayer.app.data.network.RemoteProtocolUri
 import com.xplayer.app.data.repository.StreamRepository
@@ -99,8 +101,13 @@ class PlayerViewModel(
 
     private val isLocal: Boolean = sourceKind == "local"
     private val isExternalUri: Boolean = sourceKind == "uri"
+    private val isHongguo: Boolean = sourceKind == "hongguo" || HongguoUri.isHongguoKey(sourceKey)
 
     init {
+        controller.sourceResolver = { placeholder ->
+            val net = placeholder as? NetworkUrlSource ?: error("unsupported lazy source")
+            container.hongguoRepository.resolveLazySource(net)
+        }
         container.mediaScanner.onPlaybackStarted()
         viewModelScope.launch {
             controller.currentSourceFlow.collectLatest { src ->
@@ -184,6 +191,34 @@ class PlayerViewModel(
                     source = source,
                     startPositionMs = startArg,
                 )
+            } else if (isHongguo) {
+                val parsed = HongguoUri.parse(sourceKey)
+                val history = withContext(Dispatchers.IO) {
+                    container.playbackRepository.find(sourceKey, SourceType.NETWORK)
+                }
+                val prepared = if (parsed != null) {
+                    withContext(Dispatchers.IO) {
+                        container.hongguoRepository.preparePlayback(parsed).getOrNull()
+                    }
+                } else {
+                    null
+                }
+                val fallback = NetworkUrlSource(
+                    url = "",
+                    displayName = sourceTitle.ifBlank { parsed?.seriesTitle ?: sourceKey },
+                    persistentKey = sourceKey,
+                    thumbnailUrl = parsed?.coverUrl?.takeIf { it.isNotBlank() },
+                    folderPath = parsed?.seriesTitle?.takeIf { it.isNotBlank() } ?: "红果短剧",
+                )
+                val targetSource = prepared?.current ?: fallback
+                val playlist = prepared?.playlist?.ifEmpty { listOf(targetSource) } ?: listOf(targetSource)
+                openWithHistory(
+                    source = targetSource,
+                    history = history,
+                    hasEmbeddedAss = false,
+                    playlist = playlist,
+                    playlistIndex = prepared?.playlistIndex ?: 0,
+                )
             } else {
                 val remoteParsed = RemoteProtocolUri.parse(sourceKey)
                 if (remoteParsed != null) {
@@ -235,7 +270,7 @@ class PlayerViewModel(
 
     private fun openWithHistory(
         source: MediaSource,
-        history: com.xplayer.app.data.local.PlaybackHistoryEntity?,
+        history: PlaybackHistoryEntity?,
         hasEmbeddedAss: Boolean,
         playlist: List<MediaSource>,
         playlistIndex: Int,

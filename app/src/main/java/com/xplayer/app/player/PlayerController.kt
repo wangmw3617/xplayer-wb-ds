@@ -17,6 +17,7 @@ import com.xplayer.app.data.source.LocalFileSource
 import com.xplayer.app.data.source.MediaSource
 import com.xplayer.app.data.source.NetworkUrlSource
 import com.xplayer.app.data.source.SidecarSubtitle
+import kotlinx.coroutines.withContext
 import com.xplayer.app.player.engine.EngineAvailability
 import com.xplayer.app.player.engine.EngineRouter
 import com.xplayer.app.player.engine.EngineType
@@ -91,6 +92,7 @@ class PlayerController(
     private var openJob: Job? = null
     private var stateJob: Job? = null
     private var persistJob: Job? = null
+    var sourceResolver: (suspend (MediaSource) -> MediaSource)? = null
     private var manualEngine: EngineType? = null
     private var fallbackAttempted = false
     private var currentSpeed = 1f
@@ -153,6 +155,10 @@ class PlayerController(
                 emptyList()
             }
 
+            if (source is NetworkUrlSource && source.url.isBlank() && sourceResolver != null) {
+                activateSourceAt(safeIndex, source, preferred = preferredEngine)
+                return@launch
+            }
             val decision = EngineRouter.decide(
                 settings = settings,
                 source = source,
@@ -206,7 +212,12 @@ class PlayerController(
 
     fun retry() {
         val currentSource = source ?: return
-        val activeEngine = _engine.value ?: return
+        val activeEngine = _engine.value
+        if (currentSource is NetworkUrlSource && currentSource.url.isBlank() && sourceResolver != null) {
+            activateSourceAt(playlistIndex, currentSource)
+            return
+        }
+        if (activeEngine == null) return
         fallbackAttempted = false
         pendingStartMs = _state.value.positionMs.coerceAtLeast(0L)
         playbackStarted = false
@@ -335,21 +346,57 @@ class PlayerController(
         pendingSubtitleId = null
         pendingSubtitleExplicit = false
         pendingSubtitleDelayMs = 0L
-
-        val assHint = (nextSource as? LocalFileSource)?.hasEmbeddedAss ?: false
-        hasEmbeddedAss = assHint
         pendingStartMs = 0L
-        playlistIndex = target
-        source = nextSource
-        _currentSource.value = nextSource
+
+        activateSourceAt(target, nextSource)
+    }
+
+    private fun activateSourceAt(targetIndex: Int, targetSource: MediaSource, preferred: EngineType? = null) {
+        val resolver = sourceResolver
+        if (targetSource is NetworkUrlSource && targetSource.url.isBlank() && resolver != null) {
+            openJob?.cancel()
+            playlistIndex = targetIndex
+            source = targetSource
+            _currentSource.value = targetSource
+            updatePlaylistNav()
+            _state.value = _state.value.copy(isBuffering = true, isPlaying = false, ready = false, error = null, ended = false)
+            openJob = scope.launch {
+                val resolved = runCatching { withContext(Dispatchers.IO) { resolver(targetSource) } }
+                resolved.fold(
+                    onSuccess = { realSource ->
+                        val mutable = playlistItems.toMutableList()
+                        if (targetIndex in mutable.indices) mutable[targetIndex] = realSource
+                        playlistItems = mutable
+                        startResolvedSource(targetIndex, realSource, preferred)
+                    },
+                    onFailure = { err ->
+                        _state.value = _state.value.copy(
+                            isBuffering = false,
+                            isPlaying = false,
+                            error = err.message ?: "RESOLVE_FAILED",
+                        )
+                    },
+                )
+            }
+            return
+        }
+        startResolvedSource(targetIndex, targetSource, preferred)
+    }
+
+    private fun startResolvedSource(targetIndex: Int, resolvedSource: MediaSource, preferred: EngineType? = null) {
+        val assHint = (resolvedSource as? LocalFileSource)?.hasEmbeddedAss ?: false
+        hasEmbeddedAss = assHint
+        playlistIndex = targetIndex
+        source = resolvedSource
+        _currentSource.value = resolvedSource
         updatePlaylistNav()
 
         val decision = EngineRouter.decide(
             settings = settings,
-            source = nextSource,
+            source = resolvedSource,
             hasEmbeddedAss = assHint,
             hasActiveShaders = activeShaderPaths.isNotEmpty(),
-            preferred = null,
+            preferred = preferred,
         )
         val currentEngine = _engine.value
         if (currentEngine is Media3EngineImpl && decision.engine == EngineType.MEDIA3) {
