@@ -163,6 +163,9 @@ class HongguoViewModel(private val container: AppContainer) : ViewModel() {
     private val _searchCues = MutableStateFlow<List<String>>(emptyList())
     val searchCues: StateFlow<List<String>> = _searchCues.asStateFlow()
 
+    private val _hotSearchLoading = MutableStateFlow(false)
+    val hotSearchLoading: StateFlow<Boolean> = _hotSearchLoading.asStateFlow()
+
     private val _suggestions = MutableStateFlow<List<Suggestion>>(emptyList())
     val suggestions: StateFlow<List<Suggestion>> = _suggestions.asStateFlow()
 
@@ -222,6 +225,7 @@ class HongguoViewModel(private val container: AppContainer) : ViewModel() {
     fun selectChannel(channel: String) {
         if (_selectedChannel.value == channel && _discoverItems.value.isNotEmpty()) return
         _selectedChannel.value = channel
+        _discoverItems.value = emptyList()
         loadDiscover(reset = true)
     }
 
@@ -268,12 +272,14 @@ class HongguoViewModel(private val container: AppContainer) : ViewModel() {
         _rankBoards.value = boards
         val defaultBoard = boards.firstOrNull { it.selected }?.id ?: boards.firstOrNull()?.id.orEmpty()
         _selectedRankBoardId.value = defaultBoard
+        _rankItems.value = emptyList()
         loadRank(reset = true)
     }
 
     fun selectRankBoard(boardId: String) {
         if (_selectedRankBoardId.value == boardId) return
         _selectedRankBoardId.value = boardId
+        _rankItems.value = emptyList()
         loadRank(reset = true)
     }
 
@@ -348,12 +354,14 @@ class HongguoViewModel(private val container: AppContainer) : ViewModel() {
             current[rowKey] = listOf(value)
         }
         _filterSelections.value = current
+        _filterItems.value = emptyList()
         executeFilter(reset = true)
     }
 
     fun clearFilters() {
         if (_filterSelections.value.isEmpty()) return
         _filterSelections.value = emptyMap()
+        _filterItems.value = emptyList()
         executeFilter(reset = true)
     }
 
@@ -400,6 +408,7 @@ class HongguoViewModel(private val container: AppContainer) : ViewModel() {
     fun selectReleaseDate(date: String) {
         if (_selectedReleaseDate.value == date && _releaseItems.value.isNotEmpty()) return
         _selectedReleaseDate.value = date
+        _releaseItems.value = emptyList()
         loadNewReleases(reset = true)
     }
 
@@ -447,14 +456,24 @@ class HongguoViewModel(private val container: AppContainer) : ViewModel() {
     // ---- 搜索 ----
     fun openSearch() {
         _searchActive.value = true
-        if (_hotSearch.value == null) {
+        val needHot = _hotSearch.value == null
+        val needCues = _searchCues.value.isEmpty()
+        if (needHot || needCues) {
             viewModelScope.launch {
-                repo.hotSearch().onSuccess { _hotSearch.value = it }
-            }
-        }
-        if (_searchCues.value.isEmpty()) {
-            viewModelScope.launch {
-                repo.searchCues().onSuccess { _searchCues.value = it }
+                _hotSearchLoading.value = true
+                val hotJob = if (needHot) {
+                    launch { repo.hotSearch().onSuccess { _hotSearch.value = it } }
+                } else {
+                    null
+                }
+                val cuesJob = if (needCues) {
+                    launch { repo.searchCues().onSuccess { _searchCues.value = it } }
+                } else {
+                    null
+                }
+                hotJob?.join()
+                cuesJob?.join()
+                _hotSearchLoading.value = false
             }
         }
     }
@@ -490,6 +509,7 @@ class HongguoViewModel(private val container: AppContainer) : ViewModel() {
         _searchQuery.value = q
         _suggestions.value = emptyList()
         _searchSubmitted.value = true
+        _searchResults.value = emptyList()
         executeSearch(reset = true)
     }
 
@@ -497,6 +517,7 @@ class HongguoViewModel(private val container: AppContainer) : ViewModel() {
         if (_searchTab.value == tab) return
         _searchTab.value = tab
         if (_searchSubmitted.value && _searchQuery.value.isNotBlank()) {
+            _searchResults.value = emptyList()
             executeSearch(reset = true)
         }
     }
@@ -505,6 +526,7 @@ class HongguoViewModel(private val container: AppContainer) : ViewModel() {
         val cur = _searchFilters.value
         _searchFilters.value = if (code in cur) cur - code else cur + code
         if (_searchSubmitted.value && _searchQuery.value.isNotBlank()) {
+            _searchResults.value = emptyList()
             executeSearch(reset = true)
         }
     }

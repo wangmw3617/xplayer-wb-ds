@@ -72,10 +72,17 @@ class MpvEngineImpl(
     private var videoView: BaseMPVView? = null
     private var mpv: MPV? = null
     private var initialized = false
+    private var initError: Throwable? = null
     private var pendingSidecars: List<SidecarSubtitle> = emptyList()
     private var sidecarsLoaded = false
     private var pendingExtraAudioUrl: String? = null
     private var extraAudioLoaded = false
+    @Volatile
+    private var fileLoadedByEvent = false
+    @Volatile
+    private var playSessionGen = 0L
+    @Volatile
+    private var lastMpvErrorLog: String? = null
     private var preciseSeek = false
     private var userVolume = 1f
     private var duckMultiplier = 1f
@@ -90,6 +97,71 @@ class MpvEngineImpl(
     private var lastSid: String? = null
     private var cachedTracks = TrackSnapshot(emptyList(), emptyList(), null, null)
 
+    private val eventObserver = object : MPV.EventObserver {
+        override fun eventProperty(property: String) = Unit
+        override fun eventProperty(property: String, value: Long) = Unit
+        override fun eventProperty(property: String, value: Boolean) = Unit
+        override fun eventProperty(property: String, value: String) = Unit
+        override fun eventProperty(property: String, value: Double) = Unit
+        override fun eventProperty(property: String, value: MPVNode) = Unit
+
+        override fun event(eventId: Int, data: MPVNode) {
+            if (released) return
+            val expectedGen = playSessionGen
+            when (eventId) {
+                MPV.mpvEvent.MPV_EVENT_FILE_LOADED -> {
+                    fileLoadedByEvent = true
+                    scope.launch {
+                        if (!released && expectedGen == playSessionGen) {
+                            runCatching { refreshState() }
+                        }
+                    }
+                }
+                MPV.mpvEvent.MPV_EVENT_END_FILE -> {
+                    val reason = data.text("reason")
+                    val reasonCode = data.number("reason")
+                    val fileError = data.text("file_error")?.takeIf { it.isNotBlank() }
+                    val errorInt = data.number("error")?.toInt()
+                    val isError = reason == "error" || reasonCode == 4L
+                    val isEof = reason == "eof" || reasonCode == 0L
+                    scope.launch {
+                        if (released || expectedGen != playSessionGen) return@launch
+                        if (isError) {
+                            val codeText = errorInt?.let { code ->
+                                runCatching { mpv?.errorString(code) }.getOrNull()?.takeIf { it.isNotBlank() }
+                            }
+                            val msg = fileError ?: lastMpvErrorLog ?: codeText ?: "MPV_PLAYBACK_FAILED"
+                            Log.e(TAG, "mpv end-file error: $msg (reason=$reason/$reasonCode)")
+                            pollJob?.cancel()
+                            pollJob = null
+                            _state.value = _state.value.copy(
+                                error = msg,
+                                isBuffering = false,
+                                isPlaying = false,
+                            )
+                        } else if (isEof && fileLoadedByEvent) {
+                            runCatching { refreshState() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private val logObserver = object : MPV.LogObserver {
+        override fun logMessage(prefix: String, level: Int, text: String) {
+            if (released) return
+            val clean = text.trim()
+            if (clean.isEmpty()) return
+            if (level <= MPV.mpvLogLevel.MPV_LOG_LEVEL_ERROR) {
+                Log.e(TAG, "[$prefix] $clean")
+                lastMpvErrorLog = clean
+            } else if (level <= MPV.mpvLogLevel.MPV_LOG_LEVEL_WARN) {
+                Log.w(TAG, "[$prefix] $clean")
+            }
+        }
+    }
+
     override fun createVideoView(context: Context): View {
         videoView?.let { existing ->
             (existing.parent as? ViewGroup)?.removeView(existing)
@@ -98,6 +170,27 @@ class MpvEngineImpl(
         }
         val view = BaseMPVView(context, null).apply {
             keepScreenOn = true
+        }
+        // 在视图挂载 Window、触发 surfaceCreated 之前完成 initialize()，
+        // 避免 surfaceCreated 先行初始化或后续 initialize() 把 force-window 重置回 no。
+        val initResult = runCatching {
+            val (configDir, cacheDir) = prepareMpvDirs()
+            view.initialize(configDir.absolutePath, cacheDir.absolutePath)
+            extractCustomOptionValue("vo")?.let { customVo ->
+                view.setVo(customVo)
+            }
+            val instance = view.mpv
+            instance.addObserver(eventObserver)
+            instance.addLogObserver(logObserver)
+            mpv = instance
+            initialized = true
+        }
+        initResult.exceptionOrNull()?.let { err ->
+            Log.e(TAG, "mpv createVideoView init failed", err)
+            initError = err
+            if (err is LinkageError) {
+                EngineAvailability.mpvAvailable = false
+            }
         }
         videoView = view
         return view
@@ -135,26 +228,29 @@ class MpvEngineImpl(
 
         scope.launch {
             if (released) return@launch
-            val configDir = File(context.filesDir, "mpv").apply { mkdirs() }
-            val cacheDir = File(context.cacheDir, "mpv").apply { mkdirs() }
-            val confFile = File(configDir, "mpv.conf")
-            runCatching {
-                if (mpvConf.isNotBlank()) {
-                    confFile.writeText(mpvConf)
-                } else if (confFile.exists()) {
-                    confFile.delete()
-                }
+            initError?.let { err ->
+                _state.value = _state.value.copy(
+                    error = err.message ?: "MPV_UNAVAILABLE",
+                    isBuffering = false,
+                )
+                return@launch
             }
-
             if (!initialized) {
                 val initResult = runCatching {
+                    val (configDir, cacheDir) = prepareMpvDirs()
                     withContext(Dispatchers.Main.immediate) {
                         if (!released) {
                             view.initialize(configDir.absolutePath, cacheDir.absolutePath)
+                            extractCustomOptionValue("vo")?.let { customVo ->
+                                view.setVo(customVo)
+                            }
                         }
                     }
-                    mpv = view.mpv
-                    initialized = mpv != null
+                    val instance = view.mpv
+                    instance.addObserver(eventObserver)
+                    instance.addLogObserver(logObserver)
+                    mpv = instance
+                    initialized = true
                 }
                 val err = initResult.exceptionOrNull()
                 if (err != null || !initialized) {
@@ -172,6 +268,9 @@ class MpvEngineImpl(
 
             if (released) return@launch
             val instance = mpv ?: return@launch
+            playSessionGen++
+            fileLoadedByEvent = false
+            lastMpvErrorLog = null
             pendingSidecars = when (source) {
                 is LocalFileSource -> source.subtitles
                 is NetworkUrlSource -> source.subtitles
@@ -202,11 +301,12 @@ class MpvEngineImpl(
                     instance.setOptionString("http-header-fields", "")
                 }
                 val decKey = (source as? NetworkUrlSource)?.decryptionKey?.trim().orEmpty()
-                runCatching {
-                    instance.setOptionString(
-                        "demuxer-lavf-o",
-                        if (decKey.isNotEmpty()) "decryption_key=$decKey" else "",
-                    )
+                val lavfRc = instance.setOptionString(
+                    "demuxer-lavf-o",
+                    if (decKey.isNotEmpty()) "decryption_key=$decKey" else "",
+                )
+                if (lavfRc < 0) {
+                    Log.w(TAG, "demuxer-lavf-o($lavfRc): ${instance.errorString(lavfRc)}")
                 }
                 val target = when (source) {
                     is LocalFileSource -> source.path
@@ -218,7 +318,12 @@ class MpvEngineImpl(
                 } else {
                     instance.setOptionString("start", "none")
                 }
-                view.playFile(target)
+                // playFile 会读写 BaseMPVView 的 hasSurface/filePath，必须与 surfaceCreated 同处主线程
+                withContext(Dispatchers.Main.immediate) {
+                    if (!released) {
+                        view.playFile(target)
+                    }
+                }
                 audioFocusHelper.acquireOnPlay()
                 instance.setPropertyBoolean("pause", false)
                 if (pendingSubtitleDelayMs != 0L) {
@@ -240,16 +345,46 @@ class MpvEngineImpl(
         }
     }
 
+    private fun prepareMpvDirs(): Pair<File, File> {
+        val configDir = File(context.filesDir, "mpv").apply { mkdirs() }
+        val cacheDir = File(context.cacheDir, "mpv").apply { mkdirs() }
+        val confFile = File(configDir, "mpv.conf")
+        runCatching {
+            if (mpvConf.isNotBlank()) {
+                confFile.writeText(mpvConf)
+            } else if (confFile.exists()) {
+                confFile.delete()
+            }
+        }
+        return configDir to cacheDir
+    }
+
+    private fun extractCustomOptionValue(key: String): String? {
+        if (mpvConf.isBlank()) return null
+        return mpvConf.lineSequence()
+            .map { it.trim() }
+            .filter { !it.startsWith("#") }
+            .mapNotNull { line ->
+                when {
+                    line.startsWith("$key=") -> line.substringAfter('=').trim().takeIf { it.isNotEmpty() }
+                    line.startsWith("$key ") -> line.substringAfter(' ').trim().takeIf { it.isNotEmpty() }
+                    else -> null
+                }
+            }
+            .lastOrNull()
+    }
+
     private fun applyOptions(mpv: MPV) {
         runCatching {
             if (!hasCustomOption("hwdec")) mpv.setOptionString("hwdec", hwDecoder.value)
             if (!hasCustomOption("hwdec-codecs")) mpv.setOptionString("hwdec-codecs", "all")
-            if (!hasCustomOption("vo")) mpv.setOptionString("vo", "gpu")
+            if (!hasCustomOption("hwdec-software-fallback")) mpv.setOptionString("hwdec-software-fallback", "yes")
             mpv.setOptionString("osc", "no")
             mpv.setOptionString("osd-level", "0")
             mpv.setOptionString("keep-open", "yes")
             mpv.setOptionString("sub-auto", "no")
             mpv.setOptionString("hr-seek", if (preciseSeek) "yes" else "no")
+            if (!hasCustomOption("tls-verify")) mpv.setOptionString("tls-verify", "no")
             if (!hasCustomOption("user-agent")) mpv.setOptionString("user-agent", "XPlayer/1.0")
             if (!hasCustomOption("cache")) mpv.setOptionString("cache", "yes")
             if (!hasCustomOption("demuxer-max-bytes")) mpv.setOptionString("demuxer-max-bytes", "256MiB")
@@ -445,12 +580,17 @@ class MpvEngineImpl(
         audioFocusHelper.release()
         val viewToDestroy = videoView
         val wasInitialized = initialized
+        val activeMpv = mpv
         videoView = null
         pollJob?.cancel()
         pollJob = null
         CoroutineScope(Dispatchers.Main.immediate).launch {
             runCatching {
                 withContext(mpvDispatcher) {
+                    activeMpv?.let {
+                        runCatching { it.removeObserver(eventObserver) }
+                        runCatching { it.removeLogObserver(logObserver) }
+                    }
                     mpv = null
                     initialized = false
                 }
@@ -500,13 +640,18 @@ class MpvEngineImpl(
         val height = mpv.getPropertyInt("height") ?: 0
         val eof = mpv.getPropertyBoolean("eof-reached") ?: false
 
-        val ready = duration > 0.0 || width > 0 || !paused || rawPosition != null
         val trackCount = mpv.getPropertyInt("track-list/count") ?: 0
+        // 不可用 !paused 作为 ready：prepare() 设 pause=false 后网络流尚未打开就会被误判 ready 并过早执行 audio-add
+        val ready = fileLoadedByEvent || duration > 0.0 || width > 0 || height > 0 || rawPosition != null || trackCount > 0
         if (ready && !extraAudioLoaded) {
             extraAudioLoaded = true
             pendingExtraAudioUrl?.let { audioUrl ->
-                runCatching { mpv.command("audio-add", audioUrl, "select") }
-                    .onFailure { Log.w(TAG, "load extra audio failed: ${it.message}") }
+                runCatching {
+                    val rc = mpv.command("audio-add", audioUrl, "select")
+                    if (rc < 0) {
+                        Log.w(TAG, "load extra audio returned $rc: ${mpv.errorString(rc)}")
+                    }
+                }.onFailure { Log.w(TAG, "load extra audio failed: ${it.message}") }
             }
             lastTrackCount = -1
         }

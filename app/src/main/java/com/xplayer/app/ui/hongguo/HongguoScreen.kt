@@ -375,38 +375,48 @@ private fun RankingPane(
     val error by viewModel.rankError.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        if (contents.size > 1) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(contents, key = { it.id }) { item ->
-                    FilterChip(
-                        selected = item.id == selectedContentId,
-                        onClick = { viewModel.selectRankContent(item.id) },
-                        label = { Text(item.name) },
-                    )
-                }
+        when {
+            contents.isEmpty() && boards.isEmpty() && loading -> {
+                FilterChipRowSkeleton(count = 4, verticalPadding = 4.dp)
+                FilterChipRowSkeleton(count = 5, verticalPadding = 4.dp)
             }
-        }
+            else -> {
+                if (contents.size > 1) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(contents, key = { it.id }) { item ->
+                            FilterChip(
+                                selected = item.id == selectedContentId,
+                                onClick = { viewModel.selectRankContent(item.id) },
+                                label = { Text(item.name) },
+                            )
+                        }
+                    }
+                }
 
-        if (boards.isNotEmpty()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(boards, key = { it.id }) { board ->
-                    FilterChip(
-                        selected = board.id == selectedBoardId,
-                        onClick = { viewModel.selectRankBoard(board.id) },
-                        label = { Text(board.name) },
-                    )
+                if (boards.isNotEmpty()) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(boards, key = { it.id }) { board ->
+                            FilterChip(
+                                selected = board.id == selectedBoardId,
+                                onClick = { viewModel.selectRankBoard(board.id) },
+                                label = { Text(board.name) },
+                            )
+                        }
+                    }
+                } else if (loading) {
+                    FilterChipRowSkeleton(count = 5, verticalPadding = 4.dp)
                 }
             }
         }
 
         when {
-            loading && items.isEmpty() -> CenteredLoader()
+            loading && items.isEmpty() -> RankListSkeleton()
             error != null && items.isEmpty() -> ErrorStateBox(
                 error = error.orEmpty(),
                 onRetry = viewModel::refreshCurrentTab,
@@ -574,7 +584,9 @@ private fun FilterPane(
     val error by viewModel.filterError.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        if (rows.isNotEmpty()) {
+        if (rows.isEmpty() && loading) {
+            FilterPanelSkeleton(rowCount = 3)
+        } else if (rows.isNotEmpty()) {
             Column(modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)) {
                 rows.forEach { row ->
                     val chosen = selections[row.key].orEmpty()
@@ -651,10 +663,12 @@ private fun NewReleasesPane(
                     )
                 }
             }
+        } else if (loading) {
+            FilterChipRowSkeleton(count = 5, verticalPadding = 6.dp)
         }
 
         when {
-            loading && items.isEmpty() -> CenteredLoader()
+            loading && items.isEmpty() -> NewReleaseListSkeleton()
             error != null && items.isEmpty() -> ErrorStateBox(
                 error = error.orEmpty(),
                 onRetry = viewModel::refreshCurrentTab,
@@ -802,7 +816,7 @@ private fun SeriesPosterGrid(
     onOpenSeries: (SelectedSeriesTarget) -> Unit,
 ) {
     when {
-        loading && items.isEmpty() -> CenteredLoader()
+        loading && items.isEmpty() -> SeriesPosterGridSkeleton()
         error != null && items.isEmpty() -> ErrorStateBox(error = error, onRetry = onRetry)
         items.isEmpty() -> EmptyState(
             title = stringResource(R.string.hongguo_empty),
@@ -903,6 +917,7 @@ private fun HongguoSearchPane(
     val searchFilters by viewModel.searchFilters.collectAsState()
     val hotSearch by viewModel.hotSearch.collectAsState()
     val searchCues by viewModel.searchCues.collectAsState()
+    val hotLoading by viewModel.hotSearchLoading.collectAsState()
     val suggestions by viewModel.suggestions.collectAsState()
     val results by viewModel.searchResults.collectAsState()
     val hasMore by viewModel.searchHasMore.collectAsState()
@@ -982,6 +997,8 @@ private fun HongguoSearchPane(
                     )
                 }
             }
+        } else if (hotLoading && hotSearch == null && searchCues.isEmpty()) {
+            HotSearchDashboardSkeleton()
         } else {
             HotSearchDashboard(
                 cues = searchCues,
@@ -1189,10 +1206,11 @@ private fun PersonWorksSheet(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp),
         ) {
-            state.person?.let { p ->
+            val person = state.person
+            if (person != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Thumbnail(
-                        path = p.avatarUrl.takeIf { it.isNotBlank() },
+                        path = person.avatarUrl.takeIf { it.isNotBlank() },
                         shape = CircleShape,
                         modifier = Modifier.size(60.dp),
                         contentScale = ContentScale.Crop,
@@ -1200,13 +1218,13 @@ private fun PersonWorksSheet(
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = p.name,
+                            text = person.name,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
                         val counts = buildList {
-                            if (p.followers > 0L) add(stringResource(R.string.hongguo_followers, HongguoFormatters.compactCount(p.followers)))
-                            if (p.likes > 0L) add(stringResource(R.string.hongguo_likes, HongguoFormatters.compactCount(p.likes)))
+                            if (person.followers > 0L) add(stringResource(R.string.hongguo_followers, HongguoFormatters.compactCount(person.followers)))
+                            if (person.likes > 0L) add(stringResource(R.string.hongguo_likes, HongguoFormatters.compactCount(person.likes)))
                         }
                         if (counts.isNotEmpty()) {
                             Text(
@@ -1215,7 +1233,7 @@ private fun PersonWorksSheet(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
-                        val badges = (p.tags + p.labels).take(4)
+                        val badges = (person.tags + person.labels).take(4)
                         if (badges.isNotEmpty()) {
                             Spacer(Modifier.height(4.dp))
                             FlowRow(
@@ -1233,10 +1251,10 @@ private fun PersonWorksSheet(
                         }
                     }
                 }
-                if (p.description.isNotBlank()) {
+                if (person.description.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = p.description,
+                        text = person.description,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 3,
@@ -1246,18 +1264,22 @@ private fun PersonWorksSheet(
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 Spacer(Modifier.height(10.dp))
+            } else if (state.loading) {
+                PersonHeaderSkeleton()
             }
 
             when {
                 state.loading && state.works.isEmpty() -> {
-                    Box(
+                    SeriesPosterGridSkeleton(
+                        columns = GridCells.Adaptive(minSize = 104.dp),
+                        count = 6,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
-                    }
+                            .height(360.dp),
+                        contentPadding = PaddingValues(0.dp),
+                        verticalSpacing = 10.dp,
+                        includeNavSpacer = false,
+                    )
                 }
 
                 state.error != null && state.works.isEmpty() -> {
@@ -1310,16 +1332,6 @@ private fun PersonWorksSheet(
             }
             Spacer(Modifier.height(16.dp))
         }
-    }
-}
-
-@Composable
-private fun CenteredLoader() {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.8.dp)
     }
 }
 

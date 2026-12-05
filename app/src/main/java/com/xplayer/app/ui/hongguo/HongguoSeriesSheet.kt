@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -181,6 +180,10 @@ fun HongguoSeriesSheet(
     LaunchedEffect(activeSeriesId, reloadTick) {
         loading = true
         error = null
+        if (bundle?.series?.id != activeSeriesId) {
+            album = null
+            related = emptyList()
+        }
         coroutineScope {
             val detailDeferred = async { repo.loadSeriesDetail(activeSeriesId, forceRefresh = reloadTick > 0) }
             val recDeferred = async { repo.loadRecommendForSeries(activeSeriesId).getOrDefault(emptyList()) }
@@ -202,11 +205,14 @@ fun HongguoSeriesSheet(
         loading = false
     }
 
-    val series = bundle?.series
-    val episodes = bundle?.episodes.orEmpty()
+    val isDetailLoading = loading || (bundle != null && bundle?.series?.id != activeSeriesId)
+    val activeBundle = bundle?.takeIf { it.series.id == activeSeriesId }
+    val series = activeBundle?.series
+    val episodes = activeBundle?.episodes.orEmpty()
     val shownTitle = series?.title?.takeIf { it.isNotBlank() } ?: activeTitleHint
     val shownCover = series?.coverUrl?.takeIf { it.isNotBlank() } ?: activeCoverHint
     val shownDesc = series?.description.orEmpty()
+    val skeletonColor = rememberHongguoSkeletonColor()
 
     fun launchEpisode(ep: Episode) {
         if (!ep.playable) return
@@ -253,14 +259,30 @@ fun HongguoSeriesSheet(
                 )
                 Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = shownTitle.ifBlank { stringResource(R.string.hongguo_title) },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (shownTitle.isBlank() && isDetailLoading) {
+                        HongguoSkeletonBox(
+                            color = skeletonColor,
+                            modifier = Modifier
+                                .fillMaxWidth(0.76f)
+                                .height(20.dp),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        HongguoSkeletonBox(
+                            color = skeletonColor,
+                            modifier = Modifier
+                                .fillMaxWidth(0.45f)
+                                .height(16.dp),
+                        )
+                    } else {
+                        Text(
+                            text = shownTitle.ifBlank { stringResource(R.string.hongguo_title) },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Spacer(Modifier.height(6.dp))
 
                     val metaParts = buildList {
@@ -281,6 +303,13 @@ fun HongguoSeriesSheet(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    } else if (isDetailLoading) {
+                        HongguoSkeletonBox(
+                            color = skeletonColor,
+                            modifier = Modifier
+                                .width(136.dp)
+                                .height(14.dp),
+                        )
                     }
 
                     val subBadges = series?.subtitles.orEmpty().take(3)
@@ -298,6 +327,24 @@ fun HongguoSeriesSheet(
                                 )
                             }
                         }
+                    } else if (isDetailLoading) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HongguoSkeletonBox(
+                                shape = RoundedCornerShape(6.dp),
+                                color = skeletonColor,
+                                modifier = Modifier
+                                    .width(52.dp)
+                                    .height(20.dp),
+                            )
+                            HongguoSkeletonBox(
+                                shape = RoundedCornerShape(6.dp),
+                                color = skeletonColor,
+                                modifier = Modifier
+                                    .width(64.dp)
+                                    .height(20.dp),
+                            )
+                        }
                     }
 
                     Spacer(Modifier.height(10.dp))
@@ -312,6 +359,14 @@ fun HongguoSeriesSheet(
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.hongguo_play_ep, firstPlayable.number.coerceAtLeast(1)))
                         }
+                    } else if (isDetailLoading) {
+                        HongguoSkeletonBox(
+                            shape = RoundedCornerShape(14.dp),
+                            color = skeletonColor,
+                            modifier = Modifier
+                                .width(116.dp)
+                                .height(40.dp),
+                        )
                     }
                 }
             }
@@ -329,6 +384,33 @@ fun HongguoSeriesSheet(
                         .clickable { expandDescription = !expandDescription }
                         .padding(horizontal = 20.dp),
                 )
+            } else if (isDetailLoading) {
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    HongguoSkeletonBox(
+                        color = skeletonColor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(12.dp),
+                    )
+                    HongguoSkeletonBox(
+                        color = skeletonColor,
+                        modifier = Modifier
+                            .fillMaxWidth(0.92f)
+                            .height(12.dp),
+                    )
+                    HongguoSkeletonBox(
+                        color = skeletonColor,
+                        modifier = Modifier
+                            .fillMaxWidth(0.64f)
+                            .height(12.dp),
+                    )
+                }
             }
 
             // 多季切换
@@ -369,14 +451,44 @@ fun HongguoSeriesSheet(
             Spacer(Modifier.height(12.dp))
 
             when {
-                loading -> {
-                    Box(
+                isDetailLoading -> {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                        contentAlignment = Alignment.Center,
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                        HongguoSkeletonBox(
+                            color = skeletonColor,
+                            modifier = Modifier
+                                .width(92.dp)
+                                .height(18.dp),
+                        )
+                        Spacer(Modifier.weight(1f))
+                        HongguoSkeletonBox(
+                            color = skeletonColor,
+                            modifier = Modifier
+                                .width(44.dp)
+                                .height(16.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        repeat(15) {
+                            HongguoSkeletonBox(
+                                shape = RoundedCornerShape(12.dp),
+                                color = skeletonColor,
+                                modifier = Modifier
+                                    .width(56.dp)
+                                    .height(38.dp),
+                            )
+                        }
                     }
                 }
 
@@ -507,6 +619,28 @@ fun HongguoSeriesSheet(
                                     expandDescription = false
                                 }
                             },
+                        )
+                    }
+                }
+            } else if (isDetailLoading) {
+                Spacer(Modifier.height(18.dp))
+                HongguoSkeletonBox(
+                    color = skeletonColor,
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .width(88.dp)
+                        .height(18.dp),
+                )
+                Spacer(Modifier.height(10.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    userScrollEnabled = false,
+                ) {
+                    items(4, key = { "related_sk:$it" }) {
+                        HongguoPosterCardSkeleton(
+                            cardWidth = 112.dp,
+                            skeletonColor = skeletonColor,
                         )
                     }
                 }

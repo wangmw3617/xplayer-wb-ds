@@ -6,11 +6,14 @@ import com.xplayer.app.data.source.NetworkUrlSource
 import dev.openhongguo.DiscoverOptions
 import dev.openhongguo.Episode
 import dev.openhongguo.EpisodeOptions
+import dev.openhongguo.ErrorCode
 import dev.openhongguo.FilterRow
 import dev.openhongguo.HotSearch
 import dev.openhongguo.NewReleasePage
 import dev.openhongguo.NewReleaseQuery
 import dev.openhongguo.OpenhongguoClient
+import dev.openhongguo.OpenhongguoException
+import dev.openhongguo.PlaybackResult
 import dev.openhongguo.Page
 import dev.openhongguo.Person
 import dev.openhongguo.SearchOptions
@@ -28,6 +31,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.util.Locale
 
 /**
  * 红果短剧仓库：封装 `openhongguo` Android SDK 的匿名设备管理、首页推荐缓存、
@@ -329,19 +333,31 @@ class HongguoRepository(context: Context) {
         seriesCover: String,
         episode: Episode,
     ): Result<NetworkUrlSource> = runCatching {
-        val pbResult = client.resolvePlayback(episode.id)
+        val pbResult = resolvePlaybackWithResetFallback(episode.id)
         val pb = pbResult.playback
         val stream = selectBestStream(pb.streams)
             ?: throw IOException("该分集暂无可用播放流")
-        val streamUrl = stream.url.takeIf { it.isNotBlank() }
-            ?: stream.backupUrl.takeIf { it.isNotBlank() }
-            ?: throw IOException("播放流地址为空")
-        val decKey = if (pb.protected || stream.protected) {
-            pbResult.contentKey?.key?.takeIf { it.isNotBlank() }
-                ?: pbResult.contentKeyError?.message?.let { throw IOException("加密流密钥不可用：$it") }
-                ?: throw IOException("受保护流缺少解密密钥")
-        } else {
-            null
+        val primaryUrl = stream.url.takeIf { it.isNotBlank() }
+        val fallbackUrl = stream.backupUrl.takeIf { it.isNotBlank() }
+        val streamUrl = primaryUrl ?: fallbackUrl ?: throw IOException("播放流地址为空")
+        val backupUrl = fallbackUrl?.takeIf { it != streamUrl }
+
+        val rawKey = pbResult.contentKey?.key
+            ?.trim()
+            ?.removePrefix("0x")
+            ?.removePrefix("0X")
+            .orEmpty()
+        val decKey = when {
+            rawKey.isNotBlank() && (pb.protected || stream.protected) -> rawKey
+            stream.protected -> {
+                pbResult.contentKeyError?.message?.let { throw IOException("加密流密钥不可用：$it") }
+                    ?: throw IOException("受保护流缺少解密密钥")
+            }
+            pb.protected && rawKey.isBlank() -> {
+                pbResult.contentKeyError?.message?.let { throw IOException("加密流密钥不可用：$it") }
+                    ?: throw IOException("受保护流缺少解密密钥")
+            }
+            else -> null
         }
         val cover = episode.coverUrl.ifBlank { seriesCover }.takeIf { it.isNotBlank() }
         val display = HongguoFormatters.episodeDisplayTitle(seriesTitle, episode)
@@ -358,9 +374,30 @@ class HongguoRepository(context: Context) {
             ),
             thumbnailUrl = cover,
             decryptionKey = decKey,
-            extraAudioUrl = pb.audioUrl.takeIf { it.isNotBlank() },
+            extraAudioUrl = if (stream.dash) pb.audioUrl.takeIf { it.isNotBlank() } else null,
+            backupUrl = backupUrl,
+            mimeTypeHint = if (stream.hls) "application/x-mpegURL" else null,
             folderPath = seriesTitle.ifBlank { "红果短剧" },
         )
+    }
+
+    private suspend fun resolvePlaybackWithResetFallback(episodeId: String): PlaybackResult {
+        val first = runCatching { client.resolvePlayback(episodeId) }
+        first.getOrNull()?.let { result ->
+            if (result.playback.streams.any { it.url.isNotBlank() || it.backupUrl.isNotBlank() }) {
+                return result
+            }
+        }
+        val err = first.exceptionOrNull()
+        val recoverable = err == null || (err as? OpenhongguoException)?.code in RECOVERABLE_DEVICE_ERRORS
+        if (!recoverable) {
+            throw err
+        }
+        runCatching {
+            client.resetDevice()
+            synchronized(homeCacheLock) { cachedHomeList = null }
+        }
+        return client.resolvePlayback(episodeId)
     }
 
     private fun selectBestStream(streams: List<Stream>): Stream? {
@@ -384,5 +421,12 @@ class HongguoRepository(context: Context) {
 
     companion object {
         private const val HOME_CACHE_TTL_MS = 10 * 60 * 1000L
+        private val RECOVERABLE_DEVICE_ERRORS = setOf(
+            ErrorCode.ANONYMOUS_LIMITED,
+            ErrorCode.DEVICE_REJECTED,
+            ErrorCode.SIGNATURE_REJECTED,
+            ErrorCode.AUTHENTICATION_REQUIRED,
+            ErrorCode.RATE_LIMITED,
+        )
     }
 }

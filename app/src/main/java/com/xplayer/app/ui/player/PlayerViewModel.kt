@@ -193,16 +193,6 @@ class PlayerViewModel(
                 )
             } else if (isHongguo) {
                 val parsed = HongguoUri.parse(sourceKey)
-                val history = withContext(Dispatchers.IO) {
-                    container.playbackRepository.find(sourceKey, SourceType.NETWORK)
-                }
-                val prepared = if (parsed != null) {
-                    withContext(Dispatchers.IO) {
-                        container.hongguoRepository.preparePlayback(parsed).getOrNull()
-                    }
-                } else {
-                    null
-                }
                 val fallback = NetworkUrlSource(
                     url = "",
                     displayName = sourceTitle.ifBlank { parsed?.seriesTitle ?: sourceKey },
@@ -210,14 +200,29 @@ class PlayerViewModel(
                     thumbnailUrl = parsed?.coverUrl?.takeIf { it.isNotBlank() },
                     folderPath = parsed?.seriesTitle?.takeIf { it.isNotBlank() } ?: "红果短剧",
                 )
-                val targetSource = prepared?.current ?: fallback
-                val playlist = prepared?.playlist?.ifEmpty { listOf(targetSource) } ?: listOf(targetSource)
-                openWithHistory(
-                    source = targetSource,
-                    history = history,
-                    hasEmbeddedAss = false,
-                    playlist = playlist,
-                    playlistIndex = prepared?.playlistIndex ?: 0,
+                if (parsed == null) {
+                    controller.reportPrepareError("无效的红果剧集标识", fallback)
+                    return@launch
+                }
+                controller.beginLoading()
+                val (history, prepareResult) = withContext(Dispatchers.IO) {
+                    container.playbackRepository.find(sourceKey, SourceType.NETWORK) to
+                        container.hongguoRepository.preparePlayback(parsed)
+                }
+                prepareResult.fold(
+                    onSuccess = { prepared ->
+                        val playlist = prepared.playlist.ifEmpty { listOf(prepared.current) }
+                        openWithHistory(
+                            source = prepared.current,
+                            history = history,
+                            hasEmbeddedAss = false,
+                            playlist = playlist,
+                            playlistIndex = prepared.playlistIndex,
+                        )
+                    },
+                    onFailure = { err ->
+                        controller.reportPrepareError(err.message ?: "RESOLVE_FAILED", fallback)
+                    },
                 )
             } else {
                 val remoteParsed = RemoteProtocolUri.parse(sourceKey)

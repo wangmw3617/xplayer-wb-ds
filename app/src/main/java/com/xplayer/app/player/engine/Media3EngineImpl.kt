@@ -29,6 +29,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
@@ -238,7 +239,19 @@ class Media3EngineImpl(
         exoPlayer.setPlaybackSpeed(speed)
 
         val item = buildMediaItem(mediaSource)
-        exoPlayer.setMediaItem(item, startPositionMs.coerceAtLeast(0L))
+        val extraAudio = (mediaSource as? NetworkUrlSource)
+            ?.takeIf { !it.extraAudioUrl.isNullOrBlank() && it.decryptionKey.isNullOrBlank() }
+            ?.extraAudioUrl
+        if (extraAudio != null) {
+            val videoSource = mediaSourceFactory.createMediaSource(item)
+            val audioSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(extraAudio))
+            exoPlayer.setMediaSource(
+                MergingMediaSource(true, videoSource, audioSource),
+                startPositionMs.coerceAtLeast(0L),
+            )
+        } else {
+            exoPlayer.setMediaItem(item, startPositionMs.coerceAtLeast(0L))
+        }
         exoPlayer.prepare()
         exoPlayer.playWhenReady = playWhenReady
         _state.value = _state.value.copy(
@@ -259,7 +272,10 @@ class Media3EngineImpl(
         when (source) {
             is LocalFileSource -> builder.setUri(Uri.fromFile(File(source.path)))
             is ContentUriSource -> builder.setUri(Uri.parse(source.uri))
-            is NetworkUrlSource -> builder.setUri(Uri.parse(source.url))
+            is NetworkUrlSource -> {
+                builder.setUri(Uri.parse(source.url))
+                source.mimeTypeHint?.takeIf { it.isNotBlank() }?.let { builder.setMimeType(it) }
+            }
         }
         val subtitles = buildList {
             if (source is LocalFileSource) addAll(source.subtitles)

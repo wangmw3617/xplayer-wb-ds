@@ -73,6 +73,7 @@ import com.xplayer.app.ui.components.MediaSectionHeader
 import com.xplayer.app.ui.components.MicroBadge
 import com.xplayer.app.ui.components.RecommendedVideoCarouselCard
 import com.xplayer.app.ui.components.Thumbnail
+import com.xplayer.app.ui.hongguo.HomeDramaRowSkeleton
 import com.xplayer.app.ui.hongguo.HongguoPosterCard
 import com.xplayer.app.ui.hongguo.HongguoSeriesSheet
 import com.xplayer.app.ui.icons.XPlayerIcons
@@ -269,12 +270,7 @@ fun HomeScreen(
                 }
 
                 dramaLoading -> {
-                    DramaStatusCard(
-                        loading = true,
-                        message = stringResource(R.string.hongguo_loading_home),
-                        onRetry = null,
-                        onOpenHongguo = onOpenHongguo,
-                    )
+                    HomeDramaRowSkeleton()
                 }
 
                 else -> {

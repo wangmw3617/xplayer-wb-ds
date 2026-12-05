@@ -40,6 +40,8 @@ data class NetworkUrlSource(
     val thumbnailUrl: String? = null,
     val decryptionKey: String? = null,
     val extraAudioUrl: String? = null,
+    val backupUrl: String? = null,
+    val mimeTypeHint: String? = null,
     override val folderPath: String? = null,
 ) : MediaSource {
     override val key: String get() = persistentKey

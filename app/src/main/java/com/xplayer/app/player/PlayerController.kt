@@ -9,6 +9,7 @@ import com.xplayer.app.data.datastore.AppSettings
 import com.xplayer.app.data.datastore.AspectMode
 import com.xplayer.app.data.datastore.SettingsRepository
 import com.xplayer.app.data.datastore.SubtitlePrefs
+import com.xplayer.app.data.hongguo.HongguoUri
 import com.xplayer.app.data.local.SourceType
 import com.xplayer.app.data.repository.PlaybackRepository
 import com.xplayer.app.data.repository.ShaderRepository
@@ -95,6 +96,7 @@ class PlayerController(
     var sourceResolver: (suspend (MediaSource) -> MediaSource)? = null
     private var manualEngine: EngineType? = null
     private var fallbackAttempted = false
+    private var backupUrlAttempted = false
     private var currentSpeed = 1f
     private var currentVolume = 1f
     private var liveSubtitleStyle: SubtitlePrefs = SubtitlePrefs()
@@ -144,6 +146,7 @@ class PlayerController(
             pendingStartMs = startPositionMs.coerceAtLeast(0L)
             manualEngine = preferredEngine
             fallbackAttempted = false
+            backupUrlAttempted = false
             currentSpeed = settings.playback.defaultSpeed
             pendingAudioId = savedAudioId
             pendingSubtitleId = savedSubtitleId
@@ -210,15 +213,51 @@ class PlayerController(
         startPersistence()
     }
 
+    fun beginLoading(displayTitle: String? = null) {
+        _state.value = _state.value.copy(
+            isBuffering = true,
+            isPlaying = false,
+            ready = false,
+            error = null,
+            ended = false,
+        )
+        if (!displayTitle.isNullOrBlank()) {
+            _currentSource.value = NetworkUrlSource(url = "", displayName = displayTitle)
+        }
+    }
+
+    fun reportPrepareError(message: String, source: MediaSource) {
+        this.source = source
+        _currentSource.value = source
+        playlistItems = listOf(source)
+        playlistIndex = 0
+        updatePlaylistNav()
+        _state.value = _state.value.copy(
+            isBuffering = false,
+            isPlaying = false,
+            ready = false,
+            error = message,
+            ended = false,
+        )
+    }
+
     fun retry() {
         val currentSource = source ?: return
         val activeEngine = _engine.value
-        if (currentSource is NetworkUrlSource && currentSource.url.isBlank() && sourceResolver != null) {
-            activateSourceAt(playlistIndex, currentSource)
+        val resolver = sourceResolver
+        if (currentSource is NetworkUrlSource && resolver != null &&
+            (currentSource.url.isBlank() || HongguoUri.isHongguoKey(currentSource.persistentKey))
+        ) {
+            // 红果剧集播放链接含时效性且加密/分流失败时重新解析一次可刷新 CDN 节点与密钥
+            if (currentSource.url.isNotBlank()) {
+                pendingStartMs = _state.value.positionMs.coerceAtLeast(pendingStartMs).coerceAtLeast(0L)
+            }
+            activateSourceAt(playlistIndex, currentSource.copy(url = ""))
             return
         }
         if (activeEngine == null) return
         fallbackAttempted = false
+        backupUrlAttempted = false
         pendingStartMs = _state.value.positionMs.coerceAtLeast(0L)
         playbackStarted = false
         val replacement = createEngine(activeEngine.type)
@@ -389,6 +428,8 @@ class PlayerController(
         playlistIndex = targetIndex
         source = resolvedSource
         _currentSource.value = resolvedSource
+        fallbackAttempted = false
+        backupUrlAttempted = false
         updatePlaylistNav()
 
         val decision = EngineRouter.decide(
@@ -472,7 +513,25 @@ class PlayerController(
 
     private fun handleEngineError(failedEngine: PlayerEngine, error: String) {
         if (failedEngine !== _engine.value) return
-        if (source is ContentUriSource || fallbackAttempted) return
+        val current = source
+        if (current is NetworkUrlSource && !backupUrlAttempted && !current.backupUrl.isNullOrBlank()) {
+            backupUrlAttempted = true
+            Log.w(TAG, "${failedEngine.type} failed ($error), switching to backup stream URL")
+            val swapped = current.copy(url = current.backupUrl, backupUrl = null)
+            source = swapped
+            _currentSource.value = swapped
+            snapshotStateForHandoff()
+            replaceEngine(failedEngine, createEngine(failedEngine.type))
+            return
+        }
+        if (current is ContentUriSource || fallbackAttempted) return
+        // cenc-aes-ctr 加密流依赖 libmpv 的 decryption_key 解密，切换 Media3 无法解密只会掩盖真实错误
+        if (failedEngine.type == EngineType.MPV &&
+            current is NetworkUrlSource &&
+            !current.decryptionKey.isNullOrBlank()
+        ) {
+            return
+        }
 
         val target = when (failedEngine.type) {
             EngineType.MEDIA3 -> if (EngineAvailability.mpvAvailable) EngineType.MPV else null
