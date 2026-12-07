@@ -49,7 +49,7 @@ class HongguoRepository(context: Context) {
 
     private val homeCacheLock = Any()
     private var cachedHomeList: TimedCache<List<SeriesSummary>>? = null
-    private val detailCache = LruCache<String, HongguoSeriesDetailBundle>(32)
+    private val detailCache = LruCache<String, TimedCache<HongguoSeriesDetailBundle>>(32)
 
     suspend fun loadHomeRecommendations(forceRefresh: Boolean = false): Result<List<SeriesSummary>> =
         withContext(Dispatchers.IO) {
@@ -206,7 +206,12 @@ class HongguoRepository(context: Context) {
         forceRefresh: Boolean = false,
     ): Result<HongguoSeriesDetailBundle> = withContext(Dispatchers.IO) {
         if (!forceRefresh) {
-            detailCache.get(seriesId)?.let { return@withContext Result.success(it) }
+            detailCache.get(seriesId)?.let { cached ->
+                if (System.currentTimeMillis() - cached.cachedAtMs < DETAIL_CACHE_TTL_MS) {
+                    return@withContext Result.success(cached.value)
+                }
+                detailCache.remove(seriesId)
+            }
         }
         runCatching {
             coroutineScope {
@@ -216,7 +221,7 @@ class HongguoRepository(context: Context) {
                     series = seriesDeferred.await(),
                     episodes = episodesDeferred.await(),
                 )
-                detailCache.put(seriesId, bundle)
+                detailCache.put(seriesId, TimedCache(bundle, System.currentTimeMillis()))
                 bundle
             }
         }
@@ -421,6 +426,7 @@ class HongguoRepository(context: Context) {
 
     companion object {
         private const val HOME_CACHE_TTL_MS = 10 * 60 * 1000L
+        private const val DETAIL_CACHE_TTL_MS = 20 * 60 * 1000L
         private val RECOVERABLE_DEVICE_ERRORS = setOf(
             ErrorCode.ANONYMOUS_LIMITED,
             ErrorCode.DEVICE_REJECTED,

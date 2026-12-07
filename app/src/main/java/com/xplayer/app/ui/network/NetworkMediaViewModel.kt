@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+enum class RemoteSort { NAME, DATE, SIZE }
+
 data class BrowserCrumb(
     val path: String,
     val label: String,
@@ -72,6 +74,12 @@ class NetworkMediaViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _browser = MutableStateFlow<NetworkBrowserState?>(null)
     val browser: StateFlow<NetworkBrowserState?> = _browser.asStateFlow()
+
+    val browserSort = MutableStateFlow(RemoteSort.NAME)
+
+    fun setBrowserSort(value: RemoteSort) {
+        browserSort.value = value
+    }
 
     private val _lanDevices = MutableStateFlow<List<DiscoveredLanDevice>>(emptyList())
     val lanDevices: StateFlow<List<DiscoveredLanDevice>> = _lanDevices.asStateFlow()

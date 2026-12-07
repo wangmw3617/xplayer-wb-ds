@@ -131,6 +131,7 @@ fun NetworkMediaScreen(
     val streams by viewModel.streams.collectAsState()
     val historyByKey by viewModel.historyByKey.collectAsState()
     val browser by viewModel.browser.collectAsState()
+    val browserSort by viewModel.browserSort.collectAsState()
     val lanDevices by viewModel.lanDevices.collectAsState()
     val lanScanning by viewModel.lanScanning.collectAsState()
     val testState by viewModel.testState.collectAsState()
@@ -149,6 +150,7 @@ fun NetworkMediaScreen(
     var streamEditorVisible by remember { mutableStateOf(false) }
     var pendingDeleteStream by remember { mutableStateOf<StreamUrlEntity?>(null) }
     var browserSearchVisible by remember { mutableStateOf(false) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
 
     BackHandler(enabled = browser != null) {
         browserSearchVisible = false
@@ -265,6 +267,34 @@ fun NetworkMediaScreen(
                                 contentDescription = stringResource(R.string.codec_refresh),
                             )
                         }
+                        Box {
+                            IconButton(onClick = { sortMenuOpen = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = stringResource(R.string.videos_sort),
+                                )
+                            }
+                            DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                                listOf(
+                                    RemoteSort.NAME to R.string.videos_sort_name,
+                                    RemoteSort.DATE to R.string.videos_sort_date,
+                                    RemoteSort.SIZE to R.string.videos_sort_size,
+                                ).forEach { (mode, labelRes) ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(labelRes)) },
+                                        onClick = {
+                                            viewModel.setBrowserSort(mode)
+                                            sortMenuOpen = false
+                                        },
+                                        trailingIcon = if (browserSort == mode) {
+                                            { Text("•", color = MaterialTheme.colorScheme.primary) }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.largeTopAppBarColors(
@@ -327,6 +357,7 @@ fun NetworkMediaScreen(
                 NetworkBrowserContent(
                     browser = activeBrowser,
                     searchVisible = browserSearchVisible,
+                    sort = browserSort,
                     historyByKey = historyByKey,
                     viewModel = viewModel,
                     onQueryChange = viewModel::setBrowserQuery,
@@ -1026,6 +1057,7 @@ private fun SavedStreamsCard(
 private fun NetworkBrowserContent(
     browser: NetworkBrowserState,
     searchVisible: Boolean,
+    sort: RemoteSort,
     historyByKey: Map<String, PlaybackHistoryEntity>,
     viewModel: NetworkMediaViewModel,
     onQueryChange: (String) -> Unit,
@@ -1036,12 +1068,25 @@ private fun NetworkBrowserContent(
     onEditSource: (() -> Unit)?,
 ) {
     val focusManager = LocalFocusManager.current
-    val filteredEntries = remember(browser.entries, browser.query) {
+    val filteredEntries = remember(browser.entries, browser.query, sort) {
         val q = browser.query.trim()
-        browser.entries.filter { entry ->
-            val visibleType = entry.isDirectory || entry.isVideo
-            visibleType && (q.isEmpty() || entry.name.contains(q, ignoreCase = true))
+        val comparator = when (sort) {
+            RemoteSort.NAME -> compareByDescending<RemoteEntry> { it.isDirectory }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            RemoteSort.DATE -> compareByDescending<RemoteEntry> { it.isDirectory }
+                .thenByDescending { it.modifiedAt }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            RemoteSort.SIZE -> compareByDescending<RemoteEntry> { it.isDirectory }
+                .thenByDescending { it.sizeBytes }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
         }
+        browser.entries.asSequence()
+            .filter { entry ->
+                val visibleType = entry.isDirectory || entry.isVideo
+                visibleType && (q.isEmpty() || entry.name.contains(q, ignoreCase = true))
+            }
+            .sortedWith(comparator)
+            .toList()
     }
 
     Column(modifier = Modifier.fillMaxSize()) {

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
@@ -39,6 +40,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed as listItemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +56,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -93,12 +100,14 @@ import com.xplayer.app.data.datastore.AspectMode
 import com.xplayer.app.data.datastore.RotationMode
 import com.xplayer.app.data.datastore.SubtitlePrefs
 import com.xplayer.app.data.datastore.labelRes
+import com.xplayer.app.data.hongguo.HongguoUri
 import com.xplayer.app.data.local.HdrType
 import com.xplayer.app.data.media.MediaInfo
 import com.xplayer.app.data.media.MediaInfoProbe
 import com.xplayer.app.data.media.MediaTrackInfo
 import com.xplayer.app.data.scanner.SubtitleFinder
 import com.xplayer.app.data.source.MediaSource
+import com.xplayer.app.data.source.NetworkUrlSource
 import com.xplayer.app.data.source.SidecarSubtitle
 import com.xplayer.app.player.engine.EngineType
 import com.xplayer.app.player.engine.TrackInfo
@@ -117,6 +126,7 @@ import kotlin.math.roundToInt
 
 internal enum class PlayerSheet {
     TRACKS,
+    PLAYLIST,
     SPEED,
     SETTINGS,
     ASPECT,
@@ -182,6 +192,9 @@ internal fun PlayerPanelOverlay(
     onPip: () -> Unit,
     onRotate: (RotationMode) -> Unit,
     onLock: () -> Unit,
+    playlist: List<MediaSource> = emptyList(),
+    playlistIndex: Int = 0,
+    onSelectPlaylistIndex: (Int) -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
@@ -295,7 +308,12 @@ internal fun PlayerPanelOverlay(
                                 .padding(horizontal = 20.dp, vertical = 14.dp),
                         ) {
                             PanelHeaderBar(
-                                title = panelTitle(active, currentSpeed),
+                                title = panelTitle(
+                                    sheet = active,
+                                    speed = currentSpeed,
+                                    playlistIndex = playlistIndex,
+                                    playlistSize = playlist.size,
+                                ),
                                 showBack = active.isSettingsChild(),
                                 onBack = { onSheetChange(PlayerSheet.SETTINGS) },
                                 onDismiss = { onSheetChange(null) },
@@ -387,6 +405,15 @@ internal fun PlayerPanelOverlay(
                                         sourceKey = sourceKey,
                                         sourceTitle = sourceTitle,
                                     )
+
+                                    PlayerSheet.PLAYLIST -> PlaylistPanelContent(
+                                        playlist = playlist,
+                                        activeIndex = playlistIndex,
+                                        onSelectIndex = { idx ->
+                                            onSelectPlaylistIndex(idx)
+                                            onSheetChange(null)
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -398,8 +425,18 @@ internal fun PlayerPanelOverlay(
 }
 
 @Composable
-private fun panelTitle(sheet: PlayerSheet, speed: Float): String = when (sheet) {
+private fun panelTitle(
+    sheet: PlayerSheet,
+    speed: Float,
+    playlistIndex: Int,
+    playlistSize: Int,
+): String = when (sheet) {
     PlayerSheet.TRACKS -> stringResource(R.string.player_tracks)
+    PlayerSheet.PLAYLIST -> stringResource(
+        R.string.player_playlist_title,
+        (playlistIndex + 1).coerceAtLeast(1),
+        playlistSize.coerceAtLeast(1),
+    )
     PlayerSheet.SPEED -> "${stringResource(R.string.player_speed)} · ${stringResource(R.string.settings_speed_x, Formatters.speed(speed))}"
     PlayerSheet.SETTINGS -> stringResource(R.string.player_settings)
     PlayerSheet.ASPECT -> stringResource(R.string.player_aspect)
@@ -633,6 +670,116 @@ private fun TracksPanelContent(
             )
         }
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun PlaylistPanelContent(
+    playlist: List<MediaSource>,
+    activeIndex: Int,
+    onSelectIndex: (Int) -> Unit,
+) {
+    val parsedNumbers = remember(playlist) {
+        playlist.map { src ->
+            val rawKey = (src as? NetworkUrlSource)?.persistentKey ?: src.key
+            HongguoUri.parse(rawKey)?.episodeNumber?.takeIf { it > 0 }
+        }
+    }
+    val useEpisodeGrid = remember(parsedNumbers) {
+        parsedNumbers.isNotEmpty() && parsedNumbers.count { it != null } >= (parsedNumbers.size + 1) / 2
+    }
+
+    if (useEpisodeGrid) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 62.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            gridItemsIndexed(
+                items = playlist,
+                key = { idx, src -> "${src.key}#$idx" },
+            ) { idx, _ ->
+                val selected = idx == activeIndex
+                val label = parsedNumbers[idx]?.toString() ?: "${idx + 1}"
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (selected) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)
+                            } else {
+                                Color.White.copy(alpha = 0.10f)
+                            },
+                        )
+                        .border(
+                            width = 0.7.dp,
+                            color = Color.White.copy(alpha = if (selected) 0.42f else 0.16f),
+                            shape = RoundedCornerShape(12.dp),
+                        )
+                        .clickable { onSelectIndex(idx) }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            listItemsIndexed(
+                items = playlist,
+                key = { idx, src -> "${src.key}#$idx" },
+            ) { idx, src ->
+                val selected = idx == activeIndex
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) Color.White.copy(alpha = 0.10f) else Color.Transparent)
+                        .clickable { onSelectIndex(idx) }
+                        .padding(horizontal = 10.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${idx + 1}.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.55f),
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier.width(30.dp),
+                    )
+                    Text(
+                        text = src.displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (selected) MaterialTheme.colorScheme.primary else Color.White,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selected) {
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -932,6 +1079,9 @@ private fun PlayerSettingsPanelContent(
     onPip: () -> Unit,
     onRotate: (RotationMode) -> Unit,
     onLock: () -> Unit,
+    playlist: List<MediaSource> = emptyList(),
+    playlistIndex: Int = 0,
+    onSelectPlaylistIndex: (Int) -> Unit = {},
 ) {
     Column(
         modifier = Modifier

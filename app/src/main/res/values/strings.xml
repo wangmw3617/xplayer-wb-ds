@@ -550,4 +550,10 @@
     <string name="hongguo_reset_device">Reset anonymous device</string>
     <string name="hongguo_reset_device_done">Anonymous device refreshed</string>
     <string name="hongguo_reset_device_fail">Device reset failed</string>
+    <string name="hongguo_resume_ep">Resume ep %1$d</string>
+
+    <string name="player_playlist">Playlist</string>
+    <string name="player_playlist_title">Playlist (%1$d/%2$d)</string>
+    <string name="player_auto_next_countdown">Up next in %1$ds</string>
+    <string name="player_play_now">Play now</string>
 </resources>

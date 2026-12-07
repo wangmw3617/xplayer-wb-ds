@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -145,6 +146,10 @@ fun PlayerScreen(
     val settings by viewModel.settings.collectAsState()
     val hasPrevious by viewModel.canPrevious.collectAsState()
     val hasNext by viewModel.canNext.collectAsState()
+    val playlist by viewModel.playlist.collectAsState()
+    val playlistIndex by viewModel.playlistIndex.collectAsState()
+    val autoNextSec by viewModel.autoNextCountdownSec.collectAsState()
+    val nextUpTitle by viewModel.nextUpTitle.collectAsState()
 
     val context = LocalContext.current
     val view = LocalView.current
@@ -376,6 +381,11 @@ fun PlayerScreen(
                 viewModel.controller.seekTo(0L, persistImmediate = true)
             }
         }
+    }
+
+    // 播完立即显露控制层以展示 3 秒自动连播倒计时或重播入口
+    LaunchedEffect(state.ended) {
+        if (state.ended) controlsVisible = true
     }
 
     // 控制栏自动隐藏（拖动进度条期间保持常亮）
@@ -633,6 +643,8 @@ fun PlayerScreen(
 
                 PlayerTopBar(
                     title = viewModel.activeTitle,
+                    episodeBadge = if (playlist.size > 1) "${playlistIndex + 1}/${playlist.size}" else null,
+                    onPlaylist = { sheet = PlayerSheet.PLAYLIST },
                     onBack = onBack,
                     onRotate = {
                         bumpControlsTimer()
@@ -653,6 +665,8 @@ fun PlayerScreen(
                 if (state.ended && !state.isPlaying) {
                     PlayerEndedOverlay(
                         hasNext = hasNext,
+                        autoNextSec = autoNextSec,
+                        nextUpTitle = nextUpTitle,
                         onReplay = {
                             bumpControlsTimer()
                             viewModel.controller.seekTo(0L, persistImmediate = true)
@@ -661,6 +675,14 @@ fun PlayerScreen(
                         onNext = {
                             bumpControlsTimer()
                             viewModel.controller.next()
+                        },
+                        onConfirmAutoNext = {
+                            bumpControlsTimer()
+                            viewModel.controller.confirmAutoNextNow()
+                        },
+                        onCancelAutoNext = {
+                            bumpControlsTimer()
+                            viewModel.controller.cancelAutoNext()
                         },
                         modifier = Modifier.align(Alignment.Center),
                     )
@@ -685,6 +707,7 @@ fun PlayerScreen(
                     speed = state.speed,
                     hasPrevious = hasPrevious,
                     hasNext = hasNext,
+                    hasPlaylist = playlist.size > 1,
                     onDraggingChanged = { active ->
                         isSeeking = active
                         if (!active) bumpControlsTimer()
@@ -695,6 +718,7 @@ fun PlayerScreen(
                     },
                     onSpeed = { sheet = PlayerSheet.SPEED },
                     onTracks = { sheet = PlayerSheet.TRACKS },
+                    onPlaylist = { sheet = PlayerSheet.PLAYLIST },
                     onPrevious = {
                         bumpControlsTimer()
                         viewModel.controller.previous()
@@ -844,6 +868,12 @@ fun PlayerScreen(
                 lockButtonVisible = true
                 controlsVisible = false
             },
+            playlist = playlist,
+            playlistIndex = playlistIndex,
+            onSelectPlaylistIndex = { idx ->
+                bumpControlsTimer()
+                viewModel.controller.selectPlaylistIndex(idx)
+            },
         )
     }
 }
@@ -920,10 +950,84 @@ private fun PlayerErrorOverlay(
 @Composable
 private fun PlayerEndedOverlay(
     hasNext: Boolean,
+    autoNextSec: Int?,
+    nextUpTitle: String?,
     onReplay: () -> Unit,
     onNext: () -> Unit,
+    onConfirmAutoNext: () -> Unit,
+    onCancelAutoNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (autoNextSec != null) {
+        LiquidGlassSurface(
+            modifier = modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 360.dp),
+            shape = RoundedCornerShape(22.dp),
+            surfaceAlpha = 0.60f,
+            accentGlow = MaterialTheme.colorScheme.primary,
+            accentAlpha = 0.22f,
+            highlightAlpha = 0.24f,
+            borderAlpha = 0.36f,
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(R.string.player_auto_next_countdown, autoNextSec),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                )
+                if (!nextUpTitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = nextUpTitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LiquidGlassSurface(
+                        shape = CircleShape,
+                        surfaceAlpha = 0.38f,
+                        highlightAlpha = 0.20f,
+                        borderAlpha = 0.30f,
+                        onClick = onCancelAutoNext,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.common_cancel),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                    LiquidGlassSurface(
+                        shape = CircleShape,
+                        surfaceAlpha = 0.42f,
+                        accentGlow = MaterialTheme.colorScheme.primary,
+                        accentAlpha = 0.36f,
+                        highlightAlpha = 0.26f,
+                        borderAlpha = 0.44f,
+                        onClick = onConfirmAutoNext,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.player_play_now),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -980,6 +1084,8 @@ private fun PlayerEndedOverlay(
 @Composable
 private fun PlayerTopBar(
     title: String,
+    episodeBadge: String?,
+    onPlaylist: () -> Unit,
     onBack: () -> Unit,
     onRotate: () -> Unit,
     onPip: () -> Unit,
@@ -1007,6 +1113,26 @@ private fun PlayerTopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (!episodeBadge.isNullOrBlank()) {
+            Spacer(Modifier.width(6.dp))
+            LiquidGlassSurface(
+                shape = CircleShape,
+                tintColor = Color(0xFF101522),
+                surfaceAlpha = 0.36f,
+                highlightAlpha = 0.22f,
+                borderAlpha = 0.34f,
+                onClick = onPlaylist,
+            ) {
+                Text(
+                    text = episodeBadge,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+        }
         OverlayIconButton(
             icon = XPlayerIcons.RotateScreen,
             onClick = onRotate,
@@ -1099,10 +1225,12 @@ private fun PlayerBottomBar(
     speed: Float,
     hasPrevious: Boolean,
     hasNext: Boolean,
+    hasPlaylist: Boolean,
     onDraggingChanged: (Boolean) -> Unit,
     onSeekCommit: (Long) -> Unit,
     onSpeed: () -> Unit,
     onTracks: () -> Unit,
+    onPlaylist: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onLock: () -> Unit,
@@ -1156,6 +1284,13 @@ private fun PlayerBottomBar(
                 onClick = onTracks,
                 contentDescription = stringResource(R.string.player_tracks),
             )
+            if (hasPlaylist) {
+                OverlayIconButton(
+                    icon = Icons.AutoMirrored.Filled.List,
+                    onClick = onPlaylist,
+                    contentDescription = stringResource(R.string.player_playlist),
+                )
+            }
             Spacer(Modifier.weight(1f))
             OverlayIconButton(
                 icon = XPlayerIcons.SkipPrevious,

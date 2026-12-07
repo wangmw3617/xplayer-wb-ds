@@ -57,6 +57,10 @@ class PlayerViewModel(
     val notice = controller.notice
     val canPrevious = controller.canPrevious
     val canNext = controller.canNext
+    val playlist = controller.playlistItemsFlow
+    val playlistIndex = controller.playlistIndexFlow
+    val autoNextCountdownSec = controller.autoNextCountdownSec
+    val nextUpTitle = controller.nextUpTitle
 
     val settings: StateFlow<AppSettings> = container.settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
@@ -206,8 +210,11 @@ class PlayerViewModel(
                 }
                 controller.beginLoading()
                 val (history, prepareResult) = withContext(Dispatchers.IO) {
-                    container.playbackRepository.find(sourceKey, SourceType.NETWORK) to
-                        container.hongguoRepository.preparePlayback(parsed)
+                    val found = container.playbackRepository.find(sourceKey, SourceType.NETWORK)
+                        ?: container.playbackRepository
+                            .findByMediaPrefix("hongguo://${parsed.seriesId}/${parsed.episodeId}", SourceType.NETWORK)
+                            .firstOrNull()
+                    found to container.hongguoRepository.preparePlayback(parsed)
                 }
                 prepareResult.fold(
                     onSuccess = { prepared ->

@@ -151,4 +151,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.bcprov)
     implementation(libs.openhongguo)
+
+    testImplementation(libs.junit)
 }

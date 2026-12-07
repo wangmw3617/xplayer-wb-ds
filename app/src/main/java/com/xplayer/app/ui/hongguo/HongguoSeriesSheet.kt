@@ -1,6 +1,7 @@
 package com.xplayer.app.ui.hongguo
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +65,8 @@ import com.xplayer.app.XPlayerApp
 import com.xplayer.app.data.hongguo.HongguoFormatters
 import com.xplayer.app.data.hongguo.HongguoSeriesDetailBundle
 import com.xplayer.app.data.hongguo.HongguoUri
+import com.xplayer.app.data.local.PlaybackHistoryEntity
+import com.xplayer.app.data.local.SourceType
 import com.xplayer.app.ui.components.MicroBadge
 import com.xplayer.app.ui.components.Thumbnail
 import com.xplayer.app.ui.components.frostedSheetContainerColor
@@ -163,7 +166,9 @@ fun HongguoSeriesSheet(
     onPlayEpisode: (hongguoKey: String, displayTitle: String) -> Unit,
 ) {
     val context = LocalContext.current
-    val repo = remember(context) { (context.applicationContext as XPlayerApp).container.hongguoRepository }
+    val container = remember(context) { (context.applicationContext as XPlayerApp).container }
+    val repo = container.hongguoRepository
+    val playbackRepo = container.playbackRepository
 
     var activeSeriesId by remember(seriesId) { mutableStateOf(seriesId) }
     var activeTitleHint by remember(seriesId) { mutableStateOf(previewTitle) }
@@ -175,6 +180,7 @@ fun HongguoSeriesSheet(
     var bundle by remember { mutableStateOf<HongguoSeriesDetailBundle?>(null) }
     var album by remember { mutableStateOf<Album?>(null) }
     var related by remember { mutableStateOf<List<SeriesSummary>>(emptyList()) }
+    var seriesHistories by remember { mutableStateOf<List<PlaybackHistoryEntity>>(emptyList()) }
     var reverseEpisodes by remember { mutableStateOf(false) }
     var expandDescription by remember { mutableStateOf(false) }
     var reloadTick by remember { mutableIntStateOf(0) }
@@ -185,12 +191,19 @@ fun HongguoSeriesSheet(
         if (bundle?.series?.id != activeSeriesId) {
             album = null
             related = emptyList()
+            seriesHistories = emptyList()
         }
         coroutineScope {
             val detailDeferred = async { repo.loadSeriesDetail(activeSeriesId, forceRefresh = reloadTick > 0) }
             val recDeferred = async { repo.loadRecommendForSeries(activeSeriesId).getOrDefault(emptyList()) }
+            val historyDeferred = async {
+                runCatching {
+                    playbackRepo.findByMediaPrefix("hongguo://$activeSeriesId/", SourceType.NETWORK)
+                }.getOrDefault(emptyList())
+            }
             val detailResult = detailDeferred.await()
             related = recDeferred.await().filter { it.id.isNotBlank() && it.title.isNotBlank() }.take(12)
+            seriesHistories = historyDeferred.await()
             detailResult.onSuccess { b ->
                 bundle = b
                 activeTitleHint = b.series.title.ifBlank { activeTitleHint }
@@ -215,6 +228,23 @@ fun HongguoSeriesSheet(
     val shownCover = series?.coverUrl?.takeIf { it.isNotBlank() } ?: activeCoverHint
     val shownDesc = series?.description.orEmpty()
     val skeletonColor = rememberHongguoSkeletonColor()
+
+    val watchedEpisodeIds = remember(seriesHistories) {
+        seriesHistories.mapNotNull { HongguoUri.parse(it.mediaId)?.episodeId }.toSet()
+    }
+    val resumeCandidate = remember(episodes, seriesHistories) {
+        val latest = seriesHistories.firstOrNull() ?: return@remember null
+        val parsed = HongguoUri.parse(latest.mediaId) ?: return@remember null
+        val matched = episodes.firstOrNull { it.id == parsed.episodeId }
+            ?: episodes.firstOrNull { it.number > 0 && it.number == parsed.episodeNumber }
+            ?: return@remember null
+        if (latest.completed) {
+            episodes.firstOrNull { it.number > matched.number && it.playable }
+                ?: matched.takeIf { it.playable }
+        } else {
+            matched.takeIf { it.playable }
+        }
+    }
 
     fun launchEpisode(ep: Episode) {
         if (!ep.playable) return
@@ -352,15 +382,22 @@ fun HongguoSeriesSheet(
 
                     Spacer(Modifier.height(10.dp))
                     val firstPlayable = episodes.firstOrNull { it.playable } ?: episodes.firstOrNull()
-                    if (firstPlayable != null && firstPlayable.playable) {
+                    val ctaEpisode = resumeCandidate ?: firstPlayable
+                    val isResumeCta = resumeCandidate != null
+                    if (ctaEpisode != null && ctaEpisode.playable) {
                         Button(
-                            onClick = { launchEpisode(firstPlayable) },
+                            onClick = { launchEpisode(ctaEpisode) },
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.hongguo_play_ep, firstPlayable.number.coerceAtLeast(1)))
+                            Text(
+                                stringResource(
+                                    if (isResumeCta) R.string.hongguo_resume_ep else R.string.hongguo_play_ep,
+                                    ctaEpisode.number.coerceAtLeast(1),
+                                ),
+                            )
                         }
                     } else if (isDetailLoading) {
                         HongguoSkeletonBox(
@@ -559,16 +596,30 @@ fun HongguoSeriesSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ordered.forEach { ep ->
+                            val isResumeTarget = resumeCandidate?.id == ep.id
+                            val isWatched = ep.id in watchedEpisodeIds
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (ep.playable) {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainer
+                                color = when {
+                                    isResumeTarget -> MaterialTheme.colorScheme.primaryContainer
+                                    isWatched -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    ep.playable -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                    else -> MaterialTheme.colorScheme.surfaceContainer
                                 },
                                 modifier = Modifier
                                     .width(56.dp)
                                     .clip(RoundedCornerShape(12.dp))
+                                    .then(
+                                        if (isResumeTarget) {
+                                            Modifier.border(
+                                                width = 1.dp,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                shape = RoundedCornerShape(12.dp),
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     .alpha(if (ep.playable) 1f else 0.42f)
                                     .clickable(enabled = ep.playable) { launchEpisode(ep) },
                             ) {
@@ -579,7 +630,12 @@ fun HongguoSeriesSheet(
                                     Text(
                                         text = if (ep.number > 0) "${ep.number}" else ep.title,
                                         style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Medium,
+                                        fontWeight = if (isResumeTarget) FontWeight.Bold else FontWeight.Medium,
+                                        color = when {
+                                            isResumeTarget -> MaterialTheme.colorScheme.onPrimaryContainer
+                                            isWatched -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.onSurface
+                                        },
                                         maxLines = 1,
                                     )
                                 }

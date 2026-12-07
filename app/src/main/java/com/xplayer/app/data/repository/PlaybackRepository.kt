@@ -18,6 +18,9 @@ class PlaybackRepository(private val dao: PlaybackHistoryDao) {
     suspend fun find(mediaId: String, type: SourceType): PlaybackHistoryEntity? =
         withContext(Dispatchers.IO) { dao.find(mediaId, type) }
 
+    suspend fun findByMediaPrefix(prefix: String, type: SourceType): List<PlaybackHistoryEntity> =
+        withContext(Dispatchers.IO) { dao.findByMediaPrefix(prefix, type) }
+
     suspend fun find(mediaId: String): PlaybackHistoryEntity? =
         withContext(Dispatchers.IO) { dao.find(mediaId, SourceType.LOCAL) }
 

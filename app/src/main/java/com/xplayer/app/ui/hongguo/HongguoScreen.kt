@@ -21,13 +21,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -72,6 +76,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -428,7 +435,16 @@ private fun RankingPane(
                 icon = XPlayerIcons.Video,
             )
             else -> {
+                val listState = rememberLazyListState()
+                LazyListAutoLoadEffect(
+                    listState = listState,
+                    hasMore = hasMore,
+                    loading = loading,
+                    error = error,
+                    onLoadMore = viewModel::loadMoreRank,
+                )
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -680,7 +696,16 @@ private fun NewReleasesPane(
                 icon = XPlayerIcons.Video,
             )
             else -> {
+                val listState = rememberLazyListState()
+                LazyListAutoLoadEffect(
+                    listState = listState,
+                    hasMore = hasMore,
+                    loading = loading,
+                    error = error,
+                    onLoadMore = viewModel::loadMoreReleases,
+                )
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -825,7 +850,16 @@ private fun SeriesPosterGrid(
             icon = XPlayerIcons.Video,
         )
         else -> {
+            val gridState = rememberLazyGridState()
+            LazyGridAutoLoadEffect(
+                gridState = gridState,
+                hasMore = hasMore,
+                loading = loading,
+                error = error,
+                onLoadMore = onLoadMore,
+            )
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Adaptive(minSize = 108.dp),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
@@ -1295,7 +1329,16 @@ private fun PersonWorksSheet(
                 }
 
                 else -> {
+                    val gridState = rememberLazyGridState()
+                    LazyGridAutoLoadEffect(
+                        gridState = gridState,
+                        hasMore = state.hasMore,
+                        loading = state.loading,
+                        error = state.error,
+                        onLoadMore = onLoadMore,
+                    )
                     LazyVerticalGrid(
+                        state = gridState,
                         columns = GridCells.Adaptive(minSize = 104.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1335,6 +1378,48 @@ private fun PersonWorksSheet(
             }
             Spacer(Modifier.height(16.dp))
         }
+    }
+}
+
+@Composable
+private fun LazyListAutoLoadEffect(
+    listState: LazyListState,
+    hasMore: Boolean,
+    loading: Boolean,
+    error: String?,
+    onLoadMore: () -> Unit,
+) {
+    LaunchedEffect(listState, hasMore, loading, error) {
+        if (!hasMore || loading || error != null) return@LaunchedEffect
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 4
+        }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect { onLoadMore() }
+    }
+}
+
+@Composable
+private fun LazyGridAutoLoadEffect(
+    gridState: LazyGridState,
+    hasMore: Boolean,
+    loading: Boolean,
+    error: String?,
+    onLoadMore: () -> Unit,
+) {
+    LaunchedEffect(gridState, hasMore, loading, error) {
+        if (!hasMore || loading || error != null) return@LaunchedEffect
+        snapshotFlow {
+            val info = gridState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 6
+        }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect { onLoadMore() }
     }
 }
 

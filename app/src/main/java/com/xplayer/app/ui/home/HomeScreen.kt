@@ -34,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -85,6 +87,7 @@ import com.xplayer.app.ui.permission.PermissionBanner
 import com.xplayer.app.util.Formatters
 import dev.openhongguo.SeriesSummary
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onResumeHistory: (PlaybackHistoryEntity) -> Unit,
@@ -114,13 +117,21 @@ fun HomeScreen(
     var pendingRemoveHistory by remember { mutableStateOf<PlaybackHistoryEntity?>(null) }
     var selectedDrama by remember { mutableStateOf<SeriesSummary?>(null) }
 
-    LazyColumn(
+    PullToRefreshBox(
+        isRefreshing = scanState.scanning || dramaLoading,
+        onRefresh = {
+            if (permissionGranted) viewModel.scan()
+            viewModel.refreshDramas(forceRefresh = true)
+        },
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = bottomBarListPadding(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = bottomBarListPadding(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         item(key = "header", contentType = "header") {
             HomeHeader(
                 videoCount = videoCount,
@@ -150,8 +161,8 @@ fun HomeScreen(
             if (hero != null) {
                 ContinueWatchingCard(
                     entry = hero,
-                    thumbnail = hero.thumbnailPath
-                        ?: recentThumbnails[hero.mediaId]
+                    thumbnail = recentThumbnails[hero.mediaId]
+                        ?: hero.thumbnailPath
                         ?: HongguoUri.parse(hero.mediaId)?.coverUrl?.takeIf { it.isNotBlank() },
                     onClick = { onResumeHistory(hero) },
                 )
@@ -177,8 +188,8 @@ fun HomeScreen(
                     ) { entry ->
                         RecentCard(
                             entry = entry,
-                            thumbnail = entry.thumbnailPath
-                                ?: recentThumbnails[entry.mediaId]
+                            thumbnail = recentThumbnails[entry.mediaId]
+                                ?: entry.thumbnailPath
                                 ?: HongguoUri.parse(entry.mediaId)?.coverUrl?.takeIf { it.isNotBlank() },
                             onClick = { onResumeHistory(entry) },
                             onRemove = { pendingRemoveHistory = entry },
@@ -309,6 +320,7 @@ fun HomeScreen(
         item(key = "codec", contentType = "codec") {
             CodecPanelCard(onClick = onOpenCodec)
         }
+    }
     }
 
     selectedDrama?.let { drama ->

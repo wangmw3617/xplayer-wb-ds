@@ -44,8 +44,8 @@ jobs:
       - name: Grant execute permission
         run: chmod +x gradlew
 
-      - name: Compile & lint
-        run: ./gradlew compileDebugKotlin lintDebug --stacktrace
+      - name: Compile, unit test & lint
+        run: ./gradlew testDebugUnitTest lintDebug --stacktrace
 
       # ---------- debug 包：四个架构 + universal ----------
 

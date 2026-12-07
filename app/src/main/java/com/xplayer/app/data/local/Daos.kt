@@ -70,6 +70,12 @@ interface PlaybackHistoryDao {
     @Query("SELECT * FROM playback_history WHERE mediaId = :mediaId AND sourceType = :type LIMIT 1")
     suspend fun find(mediaId: String, type: SourceType): PlaybackHistoryEntity?
 
+    @Query(
+        "SELECT * FROM playback_history WHERE sourceType = :type AND mediaId LIKE :prefix || '%' " +
+            "ORDER BY lastPlayedAt DESC",
+    )
+    suspend fun findByMediaPrefix(prefix: String, type: SourceType): List<PlaybackHistoryEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: PlaybackHistoryEntity): Long
 

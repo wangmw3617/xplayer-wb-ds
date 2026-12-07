@@ -3,6 +3,7 @@ package com.xplayer.app.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.xplayer.app.AppContainer
+import com.xplayer.app.data.hongguo.HongguoUri
 import com.xplayer.app.data.local.PlaybackHistoryEntity
 import com.xplayer.app.data.local.StreamUrlEntity
 import com.xplayer.app.data.repository.LocalRecommendation
@@ -106,20 +107,34 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         recent,
         latestPlayback,
         container.videoRepository.videos,
-    ) { recentList, heroItem, videoList ->
-        val needed = HashSet<String>(recentList.size + 1)
-        if (heroItem != null && heroItem.thumbnailPath == null) {
-            needed += heroItem.mediaId
+        _dramaRecommendations,
+    ) { recentList, heroItem, videoList, dramas ->
+        val dramaCovers = HashMap<String, String>(dramas.size)
+        for (d in dramas) {
+            if (d.id.isNotBlank() && d.coverUrl.isNotBlank()) {
+                dramaCovers[d.id] = d.coverUrl
+            }
         }
-        recentList.forEach { entry ->
-            if (entry.thumbnailPath == null) needed += entry.mediaId
+        val result = HashMap<String, String?>(recentList.size + 1)
+        val neededLocal = HashSet<String>(recentList.size + 1)
+        fun inspect(entry: PlaybackHistoryEntity?) {
+            if (entry == null) return
+            val seriesId = HongguoUri.parse(entry.mediaId)?.seriesId
+            val freshDramaCover = seriesId?.let { dramaCovers[it] }
+            if (freshDramaCover != null) {
+                result[entry.mediaId] = freshDramaCover
+            } else if (entry.thumbnailPath == null && seriesId == null) {
+                neededLocal += entry.mediaId
+            }
         }
-        if (needed.isEmpty()) return@combine emptyMap()
-        val result = HashMap<String, String?>(needed.size)
-        for (video in videoList) {
-            if (video.path in needed) {
-                result[video.path] = video.thumbnailPath
-                if (result.size == needed.size) break
+        inspect(heroItem)
+        recentList.forEach { inspect(it) }
+        if (neededLocal.isNotEmpty()) {
+            for (video in videoList) {
+                if (video.path in neededLocal) {
+                    result[video.path] = video.thumbnailPath
+                    if (result.size >= neededLocal.size) break
+                }
             }
         }
         result

@@ -79,6 +79,18 @@ class PlayerController(
     private val _canNext = MutableStateFlow(false)
     val canNext: StateFlow<Boolean> = _canNext.asStateFlow()
 
+    private val _playlistItems = MutableStateFlow<List<MediaSource>>(emptyList())
+    val playlistItemsFlow: StateFlow<List<MediaSource>> = _playlistItems.asStateFlow()
+
+    private val _playlistIndex = MutableStateFlow(0)
+    val playlistIndexFlow: StateFlow<Int> = _playlistIndex.asStateFlow()
+
+    private val _autoNextCountdownSec = MutableStateFlow<Int?>(null)
+    val autoNextCountdownSec: StateFlow<Int?> = _autoNextCountdownSec.asStateFlow()
+
+    private val _nextUpTitle = MutableStateFlow<String?>(null)
+    val nextUpTitle: StateFlow<String?> = _nextUpTitle.asStateFlow()
+
     var settings: AppSettings = AppSettings()
         private set
 
@@ -93,6 +105,7 @@ class PlayerController(
     private var openJob: Job? = null
     private var stateJob: Job? = null
     private var persistJob: Job? = null
+    private var autoNextJob: Job? = null
     var sourceResolver: (suspend (MediaSource) -> MediaSource)? = null
     private var manualEngine: EngineType? = null
     private var fallbackAttempted = false
@@ -112,10 +125,41 @@ class PlayerController(
         scope.launch {
             _state.map { it.ended }.distinctUntilChanged().collect { ended ->
                 if (ended && settings.playback.autoPlayNext && playlistIndex < playlistItems.lastIndex) {
-                    step(1)
+                    startAutoNextCountdown()
+                } else {
+                    cancelAutoNext()
                 }
             }
         }
+    }
+
+    private fun startAutoNextCountdown() {
+        val nextSource = playlistItems.getOrNull(playlistIndex + 1) ?: return
+        _nextUpTitle.value = nextSource.displayName
+        autoNextJob?.cancel()
+        autoNextJob = scope.launch {
+            for (sec in 3 downTo 1) {
+                _autoNextCountdownSec.value = sec
+                delay(1_000L)
+            }
+            _autoNextCountdownSec.value = null
+            _nextUpTitle.value = null
+            if (_state.value.ended && playlistIndex < playlistItems.lastIndex) {
+                step(1)
+            }
+        }
+    }
+
+    fun cancelAutoNext() {
+        autoNextJob?.cancel()
+        autoNextJob = null
+        _autoNextCountdownSec.value = null
+        _nextUpTitle.value = null
+    }
+
+    fun confirmAutoNextNow() {
+        cancelAutoNext()
+        step(1)
     }
 
     fun open(
@@ -131,6 +175,7 @@ class PlayerController(
         savedSubtitleDelayMs: Long = 0L,
     ) {
         openJob?.cancel()
+        cancelAutoNext()
         openJob = scope.launch {
             settings = settingsRepository.settings.first()
             liveSubtitleStyle = settings.subtitle
@@ -284,6 +329,7 @@ class PlayerController(
     }
 
     fun close() {
+        cancelAutoNext()
         openJob?.cancel()
         openJob = null
         persistPositionNow()
@@ -322,6 +368,7 @@ class PlayerController(
     fun pause() = _engine.value?.pause()
 
     fun seekTo(positionMs: Long, persistImmediate: Boolean = false) {
+        cancelAutoNext()
         val duration = _state.value.durationMs
         val target = if (duration > 0L) positionMs.coerceIn(0L, duration) else positionMs.coerceAtLeast(0L)
         _engine.value?.seekTo(target)
@@ -369,13 +416,22 @@ class PlayerController(
 
     fun previous() = step(-1)
 
+    fun selectPlaylistIndex(index: Int) {
+        if (index == playlistIndex) return
+        jumpToIndex(index)
+    }
+
     fun currentSource(): MediaSource? = source
 
     suspend fun captureFrame(): Bitmap? = _engine.value?.captureFrame()
 
     private fun step(delta: Int) {
-        val target = playlistIndex + delta
+        jumpToIndex(playlistIndex + delta)
+    }
+
+    private fun jumpToIndex(target: Int) {
         if (target !in playlistItems.indices) return
+        cancelAutoNext()
         val nextSource = playlistItems[target]
         persistPositionNow()
         fallbackAttempted = false
@@ -454,6 +510,8 @@ class PlayerController(
     }
 
     private fun updatePlaylistNav() {
+        _playlistItems.value = playlistItems
+        _playlistIndex.value = playlistIndex
         _canPrevious.value = playlistIndex > 0
         _canNext.value = playlistIndex < playlistItems.lastIndex
     }
