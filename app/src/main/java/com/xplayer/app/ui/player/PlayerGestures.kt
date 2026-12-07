@@ -1,6 +1,5 @@
 package com.xplayer.app.ui.player
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -18,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,6 +43,7 @@ import com.xplayer.app.data.datastore.GestureAction
 import com.xplayer.app.data.datastore.GesturePrefs
 import com.xplayer.app.data.datastore.VerticalGestureAction
 import com.xplayer.app.data.datastore.ZoomMode
+import com.xplayer.app.ui.components.LiquidGlassSurface
 import com.xplayer.app.ui.icons.XPlayerIcons
 import com.xplayer.app.util.Formatters
 import kotlinx.coroutines.Job
@@ -358,15 +358,16 @@ fun PlayerGestureOverlay(
 
 @Composable
 private fun GestureHudView(current: GestureHud, modifier: Modifier = Modifier) {
-    val hudContainer = Color(0xCC12141B)
-    val hudBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
     when (current) {
         is GestureHud.Seek -> {
-            Surface(
+            LiquidGlassSurface(
                 modifier = modifier,
                 shape = RoundedCornerShape(20.dp),
-                color = hudContainer,
-                border = hudBorder,
+                surfaceAlpha = 0.56f,
+                accentGlow = MaterialTheme.colorScheme.primary,
+                accentAlpha = 0.16f,
+                highlightAlpha = 0.22f,
+                borderAlpha = 0.34f,
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
@@ -381,18 +382,19 @@ private fun GestureHudView(current: GestureHud, modifier: Modifier = Modifier) {
                     Text(
                         text = (if (current.deltaMs >= 0) "+" else "-") +
                             Formatters.duration(abs(current.deltaMs)),
-                        color = Color.White.copy(alpha = 0.75f),
+                        color = Color.White.copy(alpha = 0.78f),
                         fontSize = 12.sp,
                     )
                 }
             }
         }
         is GestureHud.Level -> {
-            Surface(
+            LiquidGlassSurface(
                 modifier = modifier.defaultMinSize(minWidth = 104.dp, minHeight = 92.dp),
                 shape = RoundedCornerShape(22.dp),
-                color = hudContainer,
-                border = hudBorder,
+                surfaceAlpha = 0.56f,
+                highlightAlpha = 0.22f,
+                borderAlpha = 0.34f,
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -427,11 +429,14 @@ private fun GestureHudView(current: GestureHud, modifier: Modifier = Modifier) {
             }
         }
         is GestureHud.Speed -> {
-            Surface(
+            LiquidGlassSurface(
                 modifier = modifier,
                 shape = RoundedCornerShape(20.dp),
-                color = hudContainer,
-                border = hudBorder,
+                surfaceAlpha = 0.56f,
+                accentGlow = Color(0xFFFFD54F),
+                accentAlpha = 0.14f,
+                highlightAlpha = 0.22f,
+                borderAlpha = 0.34f,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
@@ -454,11 +459,12 @@ private fun GestureHudView(current: GestureHud, modifier: Modifier = Modifier) {
             }
         }
         is GestureHud.Zoom -> {
-            Surface(
+            LiquidGlassSurface(
                 modifier = modifier,
                 shape = RoundedCornerShape(16.dp),
-                color = hudContainer,
-                border = hudBorder,
+                surfaceAlpha = 0.56f,
+                highlightAlpha = 0.20f,
+                borderAlpha = 0.32f,
             ) {
                 Text(
                     text = stringResource(R.string.player_zoom, current.scalePercent),
@@ -469,11 +475,12 @@ private fun GestureHudView(current: GestureHud, modifier: Modifier = Modifier) {
             }
         }
         is GestureHud.Message -> {
-            Surface(
+            LiquidGlassSurface(
                 modifier = modifier,
                 shape = RoundedCornerShape(16.dp),
-                color = hudContainer,
-                border = hudBorder,
+                surfaceAlpha = 0.56f,
+                highlightAlpha = 0.20f,
+                borderAlpha = 0.32f,
             ) {
                 Text(
                     text = stringResource(current.textRes),

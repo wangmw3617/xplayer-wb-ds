@@ -461,6 +461,11 @@
     <string name="network_test_fail">Connection failed: %1$s</string>
     <string name="network_err_host">Enter a valid host IP or URL</string>
     <string name="network_err_smb_share">Enter the SMB share name (e.g. Movies)</string>
+    <string name="network_sources_empty_simple_desc">Tap + in the top-right to choose SMB, WebDAV, FTP, SFTP, Emby, Jellyfin, M3U, or direct stream links</string>
+    <string name="network_pick_title">Add network media</string>
+    <string name="network_pick_storage">Storage &amp; media servers</string>
+    <string name="network_pick_other">More ways to add</string>
+    <string name="network_pick_direct">Direct stream URL (HTTP / RTSP / RTMP)</string>
 
     <!-- Media info / open with -->
     <string name="action_media_info">Media info</string>

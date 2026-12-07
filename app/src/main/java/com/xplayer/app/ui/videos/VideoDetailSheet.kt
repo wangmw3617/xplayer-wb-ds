@@ -43,6 +43,8 @@ import com.xplayer.app.data.local.VideoEntity
 import com.xplayer.app.data.scanner.TrackDescription
 import com.xplayer.app.data.scanner.TrackInspector
 import com.xplayer.app.ui.components.InfoRow
+import com.xplayer.app.ui.components.frostedSheetContainerColor
+import com.xplayer.app.ui.components.frostedSheetScrimColor
 import com.xplayer.app.util.Formatters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -76,7 +78,8 @@ fun VideoDetailSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = frostedSheetContainerColor(),
+        scrimColor = frostedSheetScrimColor(),
     ) {
         Column(
             modifier = Modifier

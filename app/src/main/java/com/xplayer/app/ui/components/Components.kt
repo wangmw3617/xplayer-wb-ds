@@ -3,6 +3,7 @@ package com.xplayer.app.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -308,7 +309,8 @@ fun <T> OptionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = frostedSheetContainerColor(),
+        scrimColor = frostedSheetScrimColor(),
     ) {
         Text(
             text = title,
@@ -660,7 +662,8 @@ private fun OptionSliderSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = frostedSheetContainerColor(),
+        scrimColor = frostedSheetScrimColor(),
     ) {
         Column(modifier = Modifier.padding(horizontal = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -799,20 +802,12 @@ fun RecommendedVideoCarouselCard(
                         .padding(8.dp),
                 )
                 if (durationLabel.isNotBlank()) {
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.64f),
-                        shape = RoundedCornerShape(6.dp),
+                    GlassOverlayBadge(
+                        text = durationLabel,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(8.dp),
-                    ) {
-                        Text(
-                            text = durationLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                        )
-                    }
+                    )
                 }
                 if (progress > 0.01f) {
                     LinearProgressIndicator(
@@ -845,5 +840,28 @@ fun RecommendedVideoCarouselCard(
                 )
             }
         }
+    }
+}
+
+/** 缩略图等画面之上的统一半透玻璃角标（自带微光描边） */
+@Composable
+fun GlassOverlayBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(7.dp),
+) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(Color(0xFF0E131F).copy(alpha = 0.56f))
+            .border(width = 0.6.dp, color = Color.White.copy(alpha = 0.24f), shape = shape)
+            .padding(horizontal = 5.dp, vertical = 1.5.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }

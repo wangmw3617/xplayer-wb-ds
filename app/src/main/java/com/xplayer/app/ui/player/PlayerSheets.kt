@@ -76,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -213,6 +214,29 @@ internal fun PlayerPanelOverlay(
 
     val settingsScroll = rememberScrollState()
 
+    val panelGlassBrush = remember {
+        Brush.verticalGradient(
+            0f to Color(0xFF1A202F).copy(alpha = 0.72f),
+            0.52f to Color(0xFF111521).copy(alpha = 0.66f),
+            1f to Color(0xFF0E121B).copy(alpha = 0.70f),
+        )
+    }
+    val panelSheenBrush = remember {
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = 0.14f),
+            0.26f to Color.White.copy(alpha = 0.02f),
+            1f to Color.Transparent,
+        )
+    }
+    val primaryAccent = MaterialTheme.colorScheme.primary
+    val panelBorderBrush = remember(primaryAccent) {
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.36f),
+            0.5f to Color.White.copy(alpha = 0.12f),
+            1f to primaryAccent.copy(alpha = 0.28f),
+        )
+    }
+
     AnimatedVisibility(
         visible = sheet != null,
         enter = if (animLevel == AnimationLevel.OFF) EnterTransition.None else fadeIn(tween(durationMs)),
@@ -221,7 +245,7 @@ internal fun PlayerPanelOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.24f))
+                .background(Color.Black.copy(alpha = 0.16f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -245,8 +269,9 @@ internal fun PlayerPanelOverlay(
                             },
                         )
                         .clip(panelShape)
-                        .background(Color(0xCC12141B))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), panelShape)
+                        .background(panelGlassBrush)
+                        .background(panelSheenBrush)
+                        .border(1.dp, panelBorderBrush, panelShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -398,7 +423,8 @@ private fun PanelHeaderBar(
                 modifier = Modifier
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.12f))
+                    .background(Color.White.copy(alpha = 0.11f))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
@@ -424,7 +450,8 @@ private fun PanelHeaderBar(
             modifier = Modifier
                 .size(30.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.12f))
+                .background(Color.White.copy(alpha = 0.11f))
+                .border(0.6.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                 .clickable(onClick = onDismiss),
             contentAlignment = Alignment.Center,
         ) {
@@ -696,10 +723,15 @@ private fun SpeedPanelContent(current: Float, onSpeed: (Float) -> Unit) {
                             .clip(RoundedCornerShape(12.dp))
                             .background(
                                 if (selected) {
-                                    MaterialTheme.colorScheme.primary
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)
                                 } else {
-                                    Color.White.copy(alpha = 0.12f)
+                                    Color.White.copy(alpha = 0.10f)
                                 },
+                            )
+                            .border(
+                                width = 0.6.dp,
+                                color = Color.White.copy(alpha = if (selected) 0.34f else 0.16f),
+                                shape = RoundedCornerShape(12.dp),
                             )
                             .clickable {
                                 draft = preset
@@ -739,6 +771,7 @@ private fun AspectPanelContent(current: AspectMode, onSelect: (AspectMode) -> Un
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SubtitleStylePanelContent(
     style: SubtitlePrefs,
@@ -784,7 +817,10 @@ private fun SubtitleStylePanelContent(
             color = Color.White.copy(alpha = 0.85f),
         )
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             SUBTITLE_COLOR_PRESETS.forEach { (argb, _) ->
                 val selected = draft.colorArgb == argb
                 Box(
@@ -947,42 +983,88 @@ private fun PlayerSettingsPanelContent(
             title = stringResource(R.string.action_media_info),
             onClick = onMediaInfo,
         )
-        PlayerSheetRow(
-            icon = XPlayerIcons.RotateScreen,
-            title = stringResource(R.string.player_orientation),
-            subtitle = stringResource(rotationMode.labelRes()),
-            trailing = {
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    RotationMode.entries.forEach { mode ->
-                        val selected = rotationMode == mode
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        Color.White.copy(alpha = 0.14f)
-                                    },
-                                )
-                                .clickable { onRotate(mode) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                text = stringResource(mode.labelRes()),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimary
+        Spacer(Modifier.height(4.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.06f))
+                .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = XPlayerIcons.RotateScreen,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = stringResource(R.string.player_orientation),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(rotationMode.labelRes()),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RotationMode.entries.forEach { mode ->
+                    val selected = rotationMode == mode
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)
                                 } else {
-                                    Color.White.copy(alpha = 0.85f)
+                                    Color.White.copy(alpha = 0.10f)
                                 },
                             )
-                        }
+                            .border(
+                                width = 0.6.dp,
+                                color = Color.White.copy(alpha = if (selected) 0.34f else 0.16f),
+                                shape = RoundedCornerShape(10.dp),
+                            )
+                            .clickable { onRotate(mode) }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(mode.labelRes()),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                Color.White.copy(alpha = 0.88f)
+                            },
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
                 }
-            },
-            onClick = null,
-        )
+            }
+        }
 
         PlayerSheetSectionTitle(stringResource(R.string.player_section_actions))
         PlayerSheetRow(
@@ -1380,12 +1462,20 @@ private fun PlayerSheetRow(
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White.copy(alpha = 0.65f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

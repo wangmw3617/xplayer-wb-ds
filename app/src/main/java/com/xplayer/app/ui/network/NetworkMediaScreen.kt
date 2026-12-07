@@ -19,16 +19,17 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,13 +45,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -62,6 +63,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,7 +72,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,7 +83,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xplayer.app.R
@@ -99,8 +100,11 @@ import com.xplayer.app.data.network.normalizeRemotePath
 import com.xplayer.app.ui.common.rememberAppVM
 import com.xplayer.app.ui.components.ChevronTrailing
 import com.xplayer.app.ui.components.EmptyState
+import com.xplayer.app.ui.components.GlassOverlayBadge
 import com.xplayer.app.ui.components.MicroBadge
 import com.xplayer.app.ui.components.Thumbnail
+import com.xplayer.app.ui.components.frostedSheetContainerColor
+import com.xplayer.app.ui.components.frostedSheetScrimColor
 import com.xplayer.app.ui.icons.XPlayerIcons
 import com.xplayer.app.ui.navigation.aboveBottomBar
 import com.xplayer.app.ui.navigation.bottomBarListPadding
@@ -137,6 +141,8 @@ fun NetworkMediaScreen(
     val snackbar = remember { SnackbarHostState() }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
+    var addSheetVisible by remember { mutableStateOf(false) }
+    var lanPanelVisible by remember { mutableStateOf(false) }
     var editorArgs by remember { mutableStateOf<EditorLaunchArgs?>(null) }
     var pendingDeleteSource by remember { mutableStateOf<NetworkSourceEntity?>(null) }
     var editingStream by remember { mutableStateOf<StreamUrlEntity?>(null) }
@@ -209,21 +215,7 @@ fun NetworkMediaScreen(
                 },
                 actions = {
                     if (activeBrowser == null) {
-                        IconButton(
-                            onClick = viewModel::discoverLan,
-                            enabled = !lanScanning,
-                        ) {
-                            Icon(
-                                imageVector = XPlayerIcons.LanScan,
-                                contentDescription = stringResource(R.string.network_lan_scan),
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                viewModel.resetTestState()
-                                editorArgs = EditorLaunchArgs(protocol = NetworkProtocol.SMB)
-                            },
-                        ) {
+                        IconButton(onClick = { addSheetVisible = true }) {
                             Icon(
                                 imageVector = Icons.Default.Add,
                                 contentDescription = stringResource(R.string.network_add_source),
@@ -294,15 +286,10 @@ fun NetworkMediaScreen(
                     streams = streams,
                     lanDevices = lanDevices,
                     lanScanning = lanScanning,
+                    showLanPanel = lanPanelVisible || lanScanning || lanDevices.isNotEmpty(),
+                    onDismissLanPanel = { lanPanelVisible = false },
                     viewModel = viewModel,
-                    onQuickAdd = { protocol ->
-                        viewModel.resetTestState()
-                        editorArgs = EditorLaunchArgs(protocol = protocol)
-                    },
-                    onQuickAddStream = {
-                        editingStream = null
-                        streamEditorVisible = true
-                    },
+                    onOpenAddPicker = { addSheetVisible = true },
                     onOpenSource = { src, path, label ->
                         viewModel.openSource(src, path, label)
                     },
@@ -359,6 +346,27 @@ fun NetworkMediaScreen(
                 )
             }
         }
+    }
+
+    if (addSheetVisible) {
+        NetworkAddProtocolSheet(
+            onDismiss = { addSheetVisible = false },
+            onSelectProtocol = { proto ->
+                addSheetVisible = false
+                viewModel.resetTestState()
+                editorArgs = EditorLaunchArgs(protocol = proto)
+            },
+            onSelectDirectStream = {
+                addSheetVisible = false
+                editingStream = null
+                streamEditorVisible = true
+            },
+            onSelectLanScan = {
+                addSheetVisible = false
+                lanPanelVisible = true
+                viewModel.discoverLan()
+            },
+        )
     }
 
     editorArgs?.let { args ->
@@ -447,9 +455,10 @@ private fun NetworkHubContent(
     streams: List<StreamUrlEntity>,
     lanDevices: List<DiscoveredLanDevice>,
     lanScanning: Boolean,
+    showLanPanel: Boolean,
+    onDismissLanPanel: () -> Unit,
     viewModel: NetworkMediaViewModel,
-    onQuickAdd: (NetworkProtocol) -> Unit,
-    onQuickAddStream: () -> Unit,
+    onOpenAddPicker: () -> Unit,
     onOpenSource: (NetworkSourceEntity, String?, String?) -> Unit,
     onEditSource: (NetworkSourceEntity) -> Unit,
     onDeleteSource: (NetworkSourceEntity) -> Unit,
@@ -459,141 +468,257 @@ private fun NetworkHubContent(
     onEditDirect: (StreamUrlEntity) -> Unit,
     onDeleteDirect: (StreamUrlEntity) -> Unit,
 ) {
+    val isCompletelyEmpty = sources.isEmpty() && streams.isEmpty() && !showLanPanel
+    if (isCompletelyEmpty) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = 32.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Card(
+                onClick = onOpenAddPicker,
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        imageVector = XPlayerIcons.CloudNetwork,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(42.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.network_sources_empty),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.network_sources_empty_simple_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+        return
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = bottomBarListPadding(horizontal = 16.dp, top = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "quick_protocols", contentType = "protocols") {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 2.dp),
-            ) {
-                val quickProtocols = listOf(
-                    NetworkProtocol.SMB to R.string.network_proto_smb,
-                    NetworkProtocol.WEBDAV to R.string.network_proto_webdav,
-                    NetworkProtocol.FTP to R.string.network_proto_ftp,
-                    NetworkProtocol.SFTP to R.string.network_proto_sftp,
-                    NetworkProtocol.EMBY to R.string.network_proto_emby,
-                    NetworkProtocol.JELLYFIN to R.string.network_proto_jellyfin,
-                    NetworkProtocol.M3U to R.string.network_proto_m3u,
+        if (showLanPanel) {
+            item(key = "lan_card", contentType = "lanCard") {
+                LanDiscoveryCard(
+                    devices = lanDevices,
+                    scanning = lanScanning,
+                    onScan = onScanLan,
+                    onDismiss = onDismissLanPanel,
+                    onSelect = onClickLanDevice,
                 )
-                items(quickProtocols, key = { it.first.name }) { (proto, labelRes) ->
-                    AssistChip(
-                        onClick = { onQuickAdd(proto) },
-                        label = { Text("+ ${stringResource(labelRes)}") },
-                        shape = RoundedCornerShape(14.dp),
-                    )
-                }
             }
         }
 
-        item(key = "lan_card", contentType = "lanCard") {
-            LanDiscoveryCard(
-                devices = lanDevices,
-                scanning = lanScanning,
-                onScan = onScanLan,
-                onSelect = onClickLanDevice,
+        items(
+            items = sources,
+            key = { "src:${it.id}" },
+            contentType = { "sourceCard" },
+        ) { src ->
+            NetworkSourceCard(
+                source = src,
+                pinnedFolders = viewModel.pinnedFoldersOf(src),
+                onOpenRoot = { onOpenSource(src, null, null) },
+                onOpenFolder = { folder -> onOpenSource(src, folder.path, folder.label) },
+                onEdit = { onEditSource(src) },
+                onDelete = { onDeleteSource(src) },
             )
         }
 
-        item(key = "sources_header", contentType = "sectionHeader") {
+        if (streams.isNotEmpty()) {
+            item(key = "streams_header", contentType = "sectionHeader") {
+                Text(
+                    text = stringResource(R.string.home_network),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+            }
+            item(key = "direct_streams_card", contentType = "directStreams") {
+                SavedStreamsCard(
+                    streams = streams,
+                    onPlay = onPlayDirect,
+                    onEdit = onEditDirect,
+                    onDelete = onDeleteDirect,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun NetworkAddProtocolSheet(
+    onDismiss: () -> Unit,
+    onSelectProtocol: (NetworkProtocol) -> Unit,
+    onSelectDirectStream: () -> Unit,
+    onSelectLanScan: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val protocols = remember {
+        listOf(
+            NetworkProtocol.SMB to R.string.network_proto_smb,
+            NetworkProtocol.WEBDAV to R.string.network_proto_webdav,
+            NetworkProtocol.FTP to R.string.network_proto_ftp,
+            NetworkProtocol.SFTP to R.string.network_proto_sftp,
+            NetworkProtocol.EMBY to R.string.network_proto_emby,
+            NetworkProtocol.JELLYFIN to R.string.network_proto_jellyfin,
+            NetworkProtocol.M3U to R.string.network_proto_m3u,
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = frostedSheetContainerColor(),
+        scrimColor = frostedSheetScrimColor(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
             Text(
-                text = stringResource(R.string.network_saved_sources, sources.size),
+                text = stringResource(R.string.network_pick_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
             )
-        }
-
-        if (sources.isEmpty()) {
-            item(key = "sources_empty", contentType = "emptySources") {
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.network_pick_storage),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                protocols.forEach { (proto, labelRes) ->
+                    Surface(
+                        onClick = { onSelectProtocol(proto) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
-                        Icon(
-                            imageVector = XPlayerIcons.CloudNetwork,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(38.dp),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.network_sources_empty),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.network_sources_empty_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { onQuickAdd(NetworkProtocol.SMB) }) {
-                                Text(stringResource(R.string.network_add_smb))
-                            }
-                            OutlinedButton(onClick = { onQuickAdd(NetworkProtocol.WEBDAV) }) {
-                                Text(stringResource(R.string.network_add_webdav))
-                            }
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MicroBadge(
+                                text = proto.displayLabel,
+                                container = protocolBadgeColor(proto),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
                         }
                     }
                 }
             }
-        } else {
-            items(
-                items = sources,
-                key = { "src:${it.id}" },
-                contentType = { "sourceCard" },
-            ) { src ->
-                NetworkSourceCard(
-                    source = src,
-                    pinnedFolders = viewModel.pinnedFoldersOf(src),
-                    onOpenRoot = { onOpenSource(src, null, null) },
-                    onOpenFolder = { folder -> onOpenSource(src, folder.path, folder.label) },
-                    onEdit = { onEditSource(src) },
-                    onDelete = { onDeleteSource(src) },
-                )
-            }
-        }
 
-        item(key = "streams_header", contentType = "sectionHeader") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = stringResource(R.string.network_pick_other),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = stringResource(R.string.home_network),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onQuickAddStream) {
-                    Text(stringResource(R.string.network_stream_add_btn))
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onSelectDirectStream)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = XPlayerIcons.Video,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.network_pick_direct),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ChevronTrailing()
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onSelectLanScan)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = XPlayerIcons.LanScan,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.network_lan_scan),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ChevronTrailing()
+                    }
                 }
             }
         }
-
-        item(key = "direct_streams_card", contentType = "directStreams") {
-            DirectStreamsCard(
-                streams = streams,
-                onPlay = onPlayDirect,
-                onEdit = onEditDirect,
-                onDelete = onDeleteDirect,
-            )
-        }
     }
+}
+
+@Composable
+private fun protocolBadgeColor(protocol: NetworkProtocol): Color = when (protocol) {
+    NetworkProtocol.SMB -> MaterialTheme.colorScheme.primary
+    NetworkProtocol.WEBDAV -> MaterialTheme.colorScheme.tertiary
+    NetworkProtocol.FTP -> Color(0xFF0F766E)
+    NetworkProtocol.SFTP -> Color(0xFF7C3AED)
+    NetworkProtocol.EMBY -> Color(0xFF16A34A)
+    NetworkProtocol.JELLYFIN -> Color(0xFF4F46E5)
+    NetworkProtocol.M3U -> Color(0xFFD97706)
 }
 
 @Composable
@@ -601,6 +726,7 @@ private fun LanDiscoveryCard(
     devices: List<DiscoveredLanDevice>,
     scanning: Boolean,
     onScan: () -> Unit,
+    onDismiss: () -> Unit,
     onSelect: (DiscoveredLanDevice) -> Unit,
 ) {
     Card(
@@ -648,6 +774,14 @@ private fun LanDiscoveryCard(
                 } else {
                     TextButton(onClick = onScan) {
                         Text(stringResource(R.string.network_lan_scan))
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.common_close),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
                     }
                 }
             }
@@ -708,15 +842,7 @@ private fun NetworkSourceCard(
     onDelete: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    val protoColor = when (source.protocol) {
-        NetworkProtocol.SMB -> MaterialTheme.colorScheme.primary
-        NetworkProtocol.WEBDAV -> MaterialTheme.colorScheme.tertiary
-        NetworkProtocol.FTP -> Color(0xFF0F766E)
-        NetworkProtocol.SFTP -> Color(0xFF7C3AED)
-        NetworkProtocol.EMBY -> Color(0xFF16A34A)
-        NetworkProtocol.JELLYFIN -> Color(0xFF4F46E5)
-        NetworkProtocol.M3U -> Color(0xFFD97706)
-    }
+    val protoColor = protocolBadgeColor(source.protocol)
 
     val endpointText = buildString {
         append(source.host.trim())
@@ -835,110 +961,59 @@ private fun NetworkSourceCard(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DirectStreamsCard(
+private fun SavedStreamsCard(
     streams: List<StreamUrlEntity>,
     onPlay: (String, String?) -> Unit,
     onEdit: (StreamUrlEntity) -> Unit,
     onDelete: (StreamUrlEntity) -> Unit,
 ) {
-    val focusManager = LocalFocusManager.current
-    var url by rememberSaveable { mutableStateOf("") }
-    var invalid by remember { mutableStateOf(false) }
-
-    val submit: () -> Unit = {
-        val trimmed = url.trim()
-        if (STREAM_URL_REGEX.matches(trimmed)) {
-            focusManager.clearFocus()
-            onPlay(trimmed, null)
-            url = ""
-        } else {
-            invalid = true
-        }
-    }
-
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            OutlinedTextField(
-                value = url,
-                onValueChange = {
-                    url = it
-                    invalid = false
-                },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.home_network_hint)) },
-                isError = invalid,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Go,
-                ),
-                keyboardActions = KeyboardActions(onGo = { submit() }),
-                trailingIcon = {
-                    IconButton(onClick = submit) {
-                        Icon(
-                            imageVector = XPlayerIcons.Video,
-                            contentDescription = stringResource(R.string.home_network_play),
-                            tint = MaterialTheme.colorScheme.primary,
+        Column(modifier = Modifier.padding(12.dp)) {
+            streams.forEach { stream ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .combinedClickable(
+                            onClick = { onPlay(stream.url, stream.customTitle) },
+                            onLongClick = { onEdit(stream) },
+                        )
+                        .padding(vertical = 8.dp, horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = XPlayerIcons.Video,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stream.customTitle ?: stream.url,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stream.url,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                },
-            )
-            if (invalid) {
-                Text(
-                    text = stringResource(R.string.home_network_invalid),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-            if (streams.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                streams.forEach { stream ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .combinedClickable(
-                                onClick = { onPlay(stream.url, stream.customTitle) },
-                                onLongClick = { onEdit(stream) },
-                            )
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    IconButton(onClick = { onDelete(stream) }, modifier = Modifier.size(28.dp)) {
                         Icon(
-                            imageVector = XPlayerIcons.Video,
-                            contentDescription = null,
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.common_delete),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stream.customTitle ?: stream.url,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = stream.url,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        IconButton(onClick = { onDelete(stream) }, modifier = Modifier.size(28.dp)) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = stringResource(R.string.common_delete),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
                     }
                 }
             }
@@ -1204,20 +1279,13 @@ private fun RemoteVideoRow(
                         .aspectRatio(16f / 9f),
                 )
                 if (entry.durationMs > 0L) {
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.65f),
+                    GlassOverlayBadge(
+                        text = Formatters.duration(entry.durationMs),
                         shape = RoundedCornerShape(5.dp),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(4.dp),
-                    ) {
-                        Text(
-                            text = Formatters.duration(entry.durationMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                        )
-                    }
+                    )
                 }
             }
         } else {

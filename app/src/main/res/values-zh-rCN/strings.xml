@@ -450,6 +450,11 @@
     <string name="network_test_fail">连接失败：%1$s</string>
     <string name="network_err_host">请输入有效的主机 IP 或地址</string>
     <string name="network_err_smb_share">SMB 请填写共享文件夹名称（如 Movies）</string>
+    <string name="network_sources_empty_simple_desc">点击右上角 + 自选协议添加，支持 Windows SMB、WebDAV、FTP、SFTP、Emby、Jellyfin、M3U 与网络直链</string>
+    <string name="network_pick_title">添加网络媒体</string>
+    <string name="network_pick_storage">自选连接协议</string>
+    <string name="network_pick_other">其他方式</string>
+    <string name="network_pick_direct">网络直链（HTTP / RTSP / RTMP）</string>
 
     <!-- 媒体信息 / 外部打开 -->
     <string name="action_media_info">媒体信息</string>

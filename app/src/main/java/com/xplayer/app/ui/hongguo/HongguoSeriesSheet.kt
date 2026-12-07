@@ -66,6 +66,8 @@ import com.xplayer.app.data.hongguo.HongguoSeriesDetailBundle
 import com.xplayer.app.data.hongguo.HongguoUri
 import com.xplayer.app.ui.components.MicroBadge
 import com.xplayer.app.ui.components.Thumbnail
+import com.xplayer.app.ui.components.frostedSheetContainerColor
+import com.xplayer.app.ui.components.frostedSheetScrimColor
 import dev.openhongguo.Album
 import dev.openhongguo.Episode
 import dev.openhongguo.SeriesSummary
@@ -233,7 +235,8 @@ fun HongguoSeriesSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = frostedSheetContainerColor(),
+        scrimColor = frostedSheetScrimColor(),
     ) {
         Column(
             modifier = Modifier

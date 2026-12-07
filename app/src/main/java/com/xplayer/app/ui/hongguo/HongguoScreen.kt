@@ -91,6 +91,8 @@ import com.xplayer.app.ui.common.rememberAppVM
 import com.xplayer.app.ui.components.EmptyState
 import com.xplayer.app.ui.components.MicroBadge
 import com.xplayer.app.ui.components.Thumbnail
+import com.xplayer.app.ui.components.frostedSheetContainerColor
+import com.xplayer.app.ui.components.frostedSheetScrimColor
 import com.xplayer.app.ui.icons.XPlayerIcons
 import dev.openhongguo.HotItem
 import dev.openhongguo.HotSearch
@@ -1198,7 +1200,8 @@ private fun PersonWorksSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = frostedSheetContainerColor(),
+        scrimColor = frostedSheetScrimColor(),
     ) {
         Column(
             modifier = Modifier

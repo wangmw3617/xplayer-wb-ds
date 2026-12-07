@@ -119,6 +119,7 @@ import com.xplayer.app.player.pip.PipController
 import com.xplayer.app.player.pip.PlayerCommand
 import com.xplayer.app.player.pip.PlayerCommandBus
 import com.xplayer.app.player.service.PlaybackService
+import com.xplayer.app.ui.components.LiquidGlassSurface
 import com.xplayer.app.ui.icons.XPlayerIcons
 import com.xplayer.app.util.Formatters
 import kotlinx.coroutines.delay
@@ -742,14 +743,13 @@ fun PlayerScreen(
                 .displayCutoutPadding()
                 .padding(start = 24.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xCC12141B))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                    .clickable { viewModel.toggleLock() },
-                contentAlignment = Alignment.Center,
+            LiquidGlassSurface(
+                modifier = Modifier.size(48.dp),
+                shape = CircleShape,
+                surfaceAlpha = 0.48f,
+                highlightAlpha = 0.24f,
+                borderAlpha = 0.36f,
+                onClick = { viewModel.toggleLock() },
             ) {
                 Icon(
                     imageVector = Icons.Default.Lock,
@@ -858,13 +858,14 @@ private fun PlayerErrorOverlay(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    LiquidGlassSurface(
         modifier = modifier
             .padding(24.dp)
-            .widthIn(max = 360.dp)
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp)),
+            .widthIn(max = 360.dp),
         shape = RoundedCornerShape(24.dp),
-        color = Color(0xCC12141B),
+        surfaceAlpha = 0.68f,
+        highlightAlpha = 0.18f,
+        borderAlpha = 0.30f,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
@@ -928,13 +929,12 @@ private fun PlayerEndedOverlay(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            modifier = Modifier
-                .clip(CircleShape)
-                .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                .clickable(onClick = onReplay),
+        LiquidGlassSurface(
             shape = CircleShape,
-            color = Color(0xCC12141B),
+            surfaceAlpha = 0.48f,
+            highlightAlpha = 0.22f,
+            borderAlpha = 0.34f,
+            onClick = onReplay,
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -946,12 +946,14 @@ private fun PlayerEndedOverlay(
             }
         }
         if (hasNext) {
-            Surface(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(onClick = onNext),
+            LiquidGlassSurface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
+                surfaceAlpha = 0.38f,
+                accentGlow = MaterialTheme.colorScheme.primary,
+                accentAlpha = 0.36f,
+                highlightAlpha = 0.28f,
+                borderAlpha = 0.44f,
+                onClick = onNext,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -960,13 +962,13 @@ private fun PlayerEndedOverlay(
                     Icon(
                         imageVector = XPlayerIcons.SkipNext,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        tint = Color.White,
                         modifier = Modifier.size(20.dp),
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         stringResource(R.string.player_next),
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = Color.White,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -1032,21 +1034,25 @@ private fun PlayerCenterControls(
         horizontalArrangement = Arrangement.spacedBy(26.dp),
     ) {
         SkipByTenButton(forward = false, onClick = onRewind)
-        Box(
-            modifier = Modifier
-                .size(62.dp)
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.92f))
-                .clickable(onClick = onTogglePlay),
-            contentAlignment = Alignment.Center,
+        LiquidGlassSurface(
+            modifier = Modifier.size(68.dp),
+            shape = CircleShape,
+            tintColor = Color(0xFF0E131F),
+            surfaceAlpha = 0.34f,
+            accentGlow = MaterialTheme.colorScheme.primary,
+            accentAlpha = 0.34f,
+            highlightAlpha = 0.30f,
+            borderAlpha = 0.44f,
+            borderWidth = 1.1.dp,
+            onClick = onTogglePlay,
         ) {
             Icon(
                 imageVector = if (isPlaying) XPlayerIcons.Pause else Icons.Default.PlayArrow,
                 contentDescription = stringResource(
                     if (isPlaying) R.string.player_pause else R.string.player_play,
                 ),
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(32.dp),
+                tint = Color.White,
+                modifier = Modifier.size(34.dp),
             )
         }
         SkipByTenButton(forward = true, onClick = onForward)
@@ -1055,14 +1061,14 @@ private fun PlayerCenterControls(
 
 @Composable
 private fun SkipByTenButton(forward: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(52.dp)
-            .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.35f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+    LiquidGlassSurface(
+        modifier = Modifier.size(50.dp),
+        shape = CircleShape,
+        tintColor = Color(0xFF10141F),
+        surfaceAlpha = 0.30f,
+        highlightAlpha = 0.24f,
+        borderAlpha = 0.32f,
+        onClick = onClick,
     ) {
         Box(
             modifier = Modifier.graphicsLayer(scaleX = if (forward) -1f else 1f),
@@ -1074,7 +1080,7 @@ private fun SkipByTenButton(forward: Boolean, onClick: () -> Unit) {
                     if (forward) R.string.player_seek_forward_10 else R.string.player_seek_back_10,
                 ),
                 tint = Color.White,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(32.dp),
             )
             Text(
                 text = "10",
@@ -1126,23 +1132,22 @@ private fun PlayerBottomBar(
                 contentDescription = stringResource(R.string.player_lock),
             )
             Spacer(Modifier.width(2.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
-                    .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(50),
-                    )
-                    .clickable(onClick = onSpeed)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            LiquidGlassSurface(
+                shape = CircleShape,
+                tintColor = Color(0xFF101522),
+                surfaceAlpha = 0.36f,
+                accentGlow = MaterialTheme.colorScheme.primary,
+                accentAlpha = 0.28f,
+                highlightAlpha = 0.24f,
+                borderAlpha = 0.42f,
+                onClick = onSpeed,
             ) {
                 Text(
                     text = stringResource(R.string.settings_speed_x, Formatters.speed(speed)),
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
                 )
             }
             Spacer(Modifier.width(2.dp))
@@ -1199,18 +1204,20 @@ private fun PlayerProgressSection(
                 .padding(bottom = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color(0xCC12141B))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                    .padding(horizontal = 14.dp, vertical = 5.dp),
+            LiquidGlassSurface(
+                shape = CircleShape,
+                surfaceAlpha = 0.54f,
+                accentGlow = MaterialTheme.colorScheme.primary,
+                accentAlpha = 0.16f,
+                highlightAlpha = 0.22f,
+                borderAlpha = 0.34f,
             ) {
                 Text(
                     text = "$posText / $durationText",
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
                 )
             }
         }
@@ -1407,16 +1414,26 @@ private fun OverlayIconButton(
     size: androidx.compose.ui.unit.Dp = 30.dp,
     contentDescription: String? = null,
 ) {
-    Icon(
-        imageVector = icon,
-        contentDescription = contentDescription,
-        tint = Color.White.copy(alpha = if (enabled) 0.95f else 0.3f),
+    Box(
         modifier = Modifier
-            .size(size + 12.dp)
-            .clip(RoundedCornerShape(50))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(6.dp),
-    )
+            .size(size + 10.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF10141F).copy(alpha = if (enabled) 0.26f else 0.12f))
+            .border(
+                width = 0.6.dp,
+                color = Color.White.copy(alpha = if (enabled) 0.18f else 0.06f),
+                shape = CircleShape,
+            )
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color.White.copy(alpha = if (enabled) 0.95f else 0.3f),
+            modifier = Modifier.size(size - 6.dp),
+        )
+    }
 }
 
 private fun applyRotation(activity: Activity?, mode: RotationMode) {

@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -37,6 +38,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -48,6 +50,7 @@ class FrostedBackdropState internal constructor(
     internal val layer: GraphicsLayer,
 ) {
     internal var sourceOriginInRoot by mutableStateOf(Offset.Zero)
+
     @Volatile
     internal var isRecording: Boolean = false
 }
@@ -60,6 +63,13 @@ fun rememberFrostedBackdropState(): FrostedBackdropState {
     val layer = rememberGraphicsLayer()
     return remember(layer) { FrostedBackdropState(layer) }
 }
+
+/** 底部弹窗统一磨砂底色与遮罩 */
+@Composable
+fun frostedSheetContainerColor(): Color =
+    MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f)
+
+fun frostedSheetScrimColor(): Color = Color.Black.copy(alpha = 0.28f)
 
 /**
  * 标记为磨砂玻璃的背景采样源；Android 12+ 才会录制离屏图层，低版本保持零开销直通。
@@ -96,9 +106,9 @@ fun Modifier.frostedBackdropSource(
     }
 
 /**
- * 圆形 / 全圆角磨砂玻璃控件容器：
- * - Android 12+（API 31+）对底层采样图层做外扩防黑边高斯模糊，再叠加冷白/深灰半透材质与高光描边；
- * - Android 10–11 自动回退为高质感半透玻璃材质 + 顶部高光描边。
+ * 圆形 / 全圆角实时采样磨砂液态玻璃容器：
+ * - Android 12+（API 31+）对底层采样图层做外扩防黑边高斯模糊，再叠加半透高光膜与光学折射描边；
+ * - Android 10–11 自动回退为通透半透玻璃材质 + 顶部高光描边。
  */
 @Composable
 fun FrostedGlassSurface(
@@ -119,37 +129,47 @@ fun FrostedGlassSurface(
     val fillBrush = remember(isDark, blurSupported, surfaceHigh, surfaceHighest) {
         if (isDark) {
             Brush.verticalGradient(
-                0f to surfaceHighest.copy(alpha = if (blurSupported) 0.56f else 0.86f),
-                1f to surfaceHigh.copy(alpha = if (blurSupported) 0.38f else 0.76f),
+                0f to surfaceHighest.copy(alpha = if (blurSupported) 0.54f else 0.84f),
+                0.45f to surfaceHigh.copy(alpha = if (blurSupported) 0.36f else 0.74f),
+                1f to surfaceHigh.copy(alpha = if (blurSupported) 0.44f else 0.78f),
             )
         } else {
             Brush.verticalGradient(
-                0f to Color.White.copy(alpha = if (blurSupported) 0.72f else 0.90f),
-                1f to surfaceHigh.copy(alpha = if (blurSupported) 0.48f else 0.80f),
+                0f to Color.White.copy(alpha = if (blurSupported) 0.74f else 0.90f),
+                0.5f to surfaceHigh.copy(alpha = if (blurSupported) 0.46f else 0.78f),
+                1f to Color.White.copy(alpha = if (blurSupported) 0.56f else 0.82f),
             )
         }
     }
 
+    val sheenBrush = remember(isDark) {
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.38f),
+            0.38f to Color.White.copy(alpha = 0.02f),
+            1f to Color.Transparent,
+        )
+    }
+
     val borderBrush = remember(isDark, outlineVariant) {
         if (isDark) {
-            Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.28f),
-                0.5f to Color.White.copy(alpha = 0.12f),
-                1f to Color.White.copy(alpha = 0.06f),
+            Brush.linearGradient(
+                0f to Color.White.copy(alpha = 0.42f),
+                0.48f to Color.White.copy(alpha = 0.14f),
+                1f to Color.White.copy(alpha = 0.22f),
             )
         } else {
-            Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.92f),
-                0.5f to outlineVariant.copy(alpha = 0.35f),
-                1f to outlineVariant.copy(alpha = 0.25f),
+            Brush.linearGradient(
+                0f to Color.White.copy(alpha = 0.95f),
+                0.5f to outlineVariant.copy(alpha = 0.32f),
+                1f to Color.White.copy(alpha = 0.65f),
             )
         }
     }
 
     var originInRoot by remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
-    val blurRadiusPx = remember(density) { with(density) { 18.dp.toPx() } }
-    val bleedPx = remember(density) { with(density) { 20.dp.roundToPx() } }
+    val blurRadiusPx = remember(density) { with(density) { 22.dp.toPx() } }
+    val bleedPx = remember(density) { with(density) { 24.dp.roundToPx() } }
     val blurEffect = remember(blurRadiusPx, blurSupported) {
         if (blurSupported) BlurEffect(blurRadiusPx, blurRadiusPx, TileMode.Clamp) else null
     }
@@ -205,11 +225,92 @@ fun FrostedGlassSurface(
             modifier = Modifier
                 .matchParentSize()
                 .background(fillBrush)
+                .background(sheenBrush)
                 .border(width = 1.dp, brush = borderBrush, shape = shape),
         )
 
         content()
     }
+}
+
+/**
+ * 光学液态玻璃浮层容器：
+ * 适用于视频 SurfaceView 之上、手势 HUD、悬浮徽章及无法采集离屏图层的半透明控件。
+ * 通过多层冷调渐变底色、顶部液态高光反射及斜向折射高光描边呈现通透玻璃质感。
+ */
+@Composable
+fun LiquidGlassSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(22.dp),
+    tintColor: Color = Color(0xFF131824),
+    surfaceAlpha: Float = 0.44f,
+    accentGlow: Color? = null,
+    accentAlpha: Float = 0.28f,
+    highlightAlpha: Float = 0.24f,
+    borderAlpha: Float = 0.36f,
+    borderWidth: Dp = 1.dp,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    contentAlignment: Alignment = Alignment.Center,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val bodyBrush = remember(tintColor, surfaceAlpha) {
+        Brush.verticalGradient(
+            0f to tintColor.copy(alpha = (surfaceAlpha + 0.08f).coerceIn(0f, 1f)),
+            0.55f to tintColor.copy(alpha = surfaceAlpha.coerceIn(0f, 1f)),
+            1f to tintColor.copy(alpha = (surfaceAlpha + 0.04f).coerceIn(0f, 1f)),
+        )
+    }
+
+    val specularBrush = remember(highlightAlpha) {
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = highlightAlpha),
+            0.35f to Color.White.copy(alpha = highlightAlpha * 0.14f),
+            0.78f to Color.Transparent,
+            1f to Color.White.copy(alpha = highlightAlpha * 0.26f),
+        )
+    }
+
+    val rimBrush = remember(borderAlpha, accentGlow) {
+        val tailColor = accentGlow ?: Color.White
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = (borderAlpha + 0.22f).coerceIn(0f, 1f)),
+            0.48f to Color.White.copy(alpha = (borderAlpha * 0.36f).coerceIn(0f, 1f)),
+            1f to tailColor.copy(alpha = (borderAlpha * 0.92f).coerceIn(0f, 1f)),
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(bodyBrush)
+            .drawBehind {
+                if (accentGlow != null && accentAlpha > 0f && size.minDimension > 0f) {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accentGlow.copy(alpha = accentAlpha),
+                                accentGlow.copy(alpha = accentAlpha * 0.32f),
+                                Color.Transparent,
+                            ),
+                            center = center,
+                            radius = size.maxDimension * 0.68f,
+                        ),
+                    )
+                }
+            }
+            .background(specularBrush)
+            .border(width = borderWidth, brush = rimBrush, shape = shape)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(enabled = enabled, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = contentAlignment,
+        content = content,
+    )
 }
 
 /** 悬浮顶栏后的柔和渐变遮罩，保留状态栏可读性的同时让滚动内容能透出磨砂玻璃质感 */

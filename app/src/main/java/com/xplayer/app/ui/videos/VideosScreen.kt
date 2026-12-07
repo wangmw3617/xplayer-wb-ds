@@ -89,6 +89,7 @@ import com.xplayer.app.data.scanner.MediaScanner
 import com.xplayer.app.ui.common.rememberAppVM
 import com.xplayer.app.ui.components.ChevronTrailing
 import com.xplayer.app.ui.components.EmptyState
+import com.xplayer.app.ui.components.GlassOverlayBadge
 import com.xplayer.app.ui.components.MicroBadge
 import com.xplayer.app.ui.components.RecommendedVideoCarouselCard
 import com.xplayer.app.ui.components.Thumbnail
@@ -690,20 +691,12 @@ private fun GridVideoCard(
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f),
             )
-            Surface(
-                color = Color.Black.copy(alpha = 0.62f),
-                shape = RoundedCornerShape(6.dp),
+            GlassOverlayBadge(
+                text = item.durationLabel,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(6.dp),
-            ) {
-                Text(
-                    text = item.durationLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                )
-            }
+            )
             if (item.progress > 0.01f) {
                 LinearProgressIndicator(
                     progress = { item.progress.coerceIn(0f, 1f) },
@@ -762,20 +755,13 @@ private fun ListVideoRow(
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f),
             )
-            Surface(
-                color = Color.Black.copy(alpha = 0.62f),
+            GlassOverlayBadge(
+                text = item.durationLabel,
                 shape = RoundedCornerShape(5.dp),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(4.dp),
-            ) {
-                Text(
-                    text = item.durationLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 3.dp),
-                )
-            }
+            )
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {

@@ -69,6 +69,7 @@ import com.xplayer.app.data.local.StreamUrlEntity
 import com.xplayer.app.data.local.VideoEntity
 import com.xplayer.app.ui.common.rememberAppVM
 import com.xplayer.app.ui.components.ChevronTrailing
+import com.xplayer.app.ui.components.GlassOverlayBadge
 import com.xplayer.app.ui.components.MediaSectionHeader
 import com.xplayer.app.ui.components.MicroBadge
 import com.xplayer.app.ui.components.RecommendedVideoCarouselCard
@@ -492,20 +493,12 @@ private fun RecentCard(
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f),
             )
-            Surface(
-                color = Color.Black.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(6.dp),
+            GlassOverlayBadge(
+                text = Formatters.duration(entry.durationMs),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(6.dp),
-            ) {
-                Text(
-                    text = Formatters.duration(entry.durationMs),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                )
-            }
+            )
             if (entry.progress > 0f) {
                 LinearProgressIndicator(
                     progress = { entry.progress.coerceIn(0f, 1f) },

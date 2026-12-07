@@ -52,6 +52,7 @@ import com.xplayer.app.R
 import com.xplayer.app.data.datastore.AnimationLevel
 import com.xplayer.app.data.datastore.BottomBarStyle
 import com.xplayer.app.ui.components.FrostedGlassSurface
+import com.xplayer.app.ui.components.LiquidGlassSurface
 import com.xplayer.app.ui.components.LocalAppBackdropState
 import com.xplayer.app.ui.icons.XPlayerIcons
 import com.xplayer.app.ui.theme.LocalAnimationLevel
@@ -171,15 +172,18 @@ private fun FloatingPillContainer(
     onSelect: (String) -> Unit,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    Surface(
+    val glassTint = if (isDark) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+    LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.96f),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        ),
-        shadowElevation = 8.dp,
+        tintColor = glassTint,
+        surfaceAlpha = if (isDark) 0.72f else 0.84f,
+        highlightAlpha = if (isDark) 0.14f else 0.42f,
+        borderAlpha = if (isDark) 0.24f else 0.48f,
     ) {
         FloatingTabRow(currentRoute = currentRoute, onSelect = onSelect)
     }
