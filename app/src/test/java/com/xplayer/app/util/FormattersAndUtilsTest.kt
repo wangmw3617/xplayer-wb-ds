@@ -127,8 +127,14 @@ class FormattersAndUtilsTest {
             heatLabel = "2550万热度",
             description = "简介A",
         )
+        val withSummaryOnly = rankSeed.mergeWith(
+            HongguoPreviewMeta(seriesId = "7100000000000101", category = "都市"),
+        )
+        assertEquals("2550万热度", withSummaryOnly.displayHeat)
+        assertEquals("都市", withSummaryOnly.category)
+
         val merged = rankSeed.mergeWith(fromSeries)
-        assertEquals("2550万热度", merged.displayHeat)
+        assertEquals("4102.0万热度", merged.displayHeat)
         assertEquals("简介A", merged.description)
         assertEquals(354_000L, merged.followCount)
         assertTrue("爽剧" in merged.extraTags)
