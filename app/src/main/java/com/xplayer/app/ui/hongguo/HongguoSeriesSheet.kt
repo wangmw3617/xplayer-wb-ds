@@ -332,6 +332,12 @@ fun HongguoSeriesSheet(
                 .navigationBarsPadding()
                 .padding(bottom = 24.dp),
         ) {
+            val sheetHeatDisplay = when {
+                series?.heat != null && series.heat > 0L -> HongguoFormatters.compactCount(series.heat)
+                cachedMeta?.heatScore != null && cachedMeta.heatScore > 0L -> HongguoFormatters.compactCount(cachedMeta.heatScore)
+                else -> activeHeatHint.ifBlank { cachedMeta?.heatLabel.orEmpty() }
+            }.trim()
+
             // 顶部海报与简介
             Row(
                 modifier = Modifier
@@ -375,11 +381,6 @@ fun HongguoSeriesSheet(
                     }
                     Spacer(Modifier.height(6.dp))
 
-                    val sheetHeatDisplay = when {
-                        series?.heat != null && series.heat > 0L -> HongguoFormatters.compactCount(series.heat)
-                        cachedMeta?.heatScore != null && cachedMeta.heatScore > 0L -> HongguoFormatters.compactCount(cachedMeta.heatScore)
-                        else -> activeHeatHint.ifBlank { cachedMeta?.heatLabel.orEmpty() }
-                    }.trim()
                     val effectiveEpCount = series?.episodeCount?.takeIf { it > 0 }
                         ?: cachedMeta?.episodeCount?.takeIf { it > 0 }
                         ?: activeEpisodeHint
