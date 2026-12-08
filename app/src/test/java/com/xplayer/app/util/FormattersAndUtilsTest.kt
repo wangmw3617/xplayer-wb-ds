@@ -1,13 +1,19 @@
 package com.xplayer.app.util
 
 import com.xplayer.app.data.hongguo.HongguoFormatters
+import com.xplayer.app.data.hongguo.HongguoPreviewMeta
 import com.xplayer.app.data.local.HdrType
 import com.xplayer.app.data.network.isM3uFile
 import com.xplayer.app.data.network.mimeForMediaName
 import com.xplayer.app.data.network.normalizeRemotePath
 import com.xplayer.app.data.network.parentRemotePath
 import com.xplayer.app.data.scanner.MediaFormatUtils
+import dev.openhongguo.ContentType
 import dev.openhongguo.Episode
+import dev.openhongguo.InfoKind
+import dev.openhongguo.InfoRow
+import dev.openhongguo.Series
+import dev.openhongguo.SeriesStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -77,6 +83,55 @@ class FormattersAndUtilsTest {
         assertEquals("999", HongguoFormatters.compactCount(999L))
         assertEquals("2.5万", HongguoFormatters.compactCount(25_000L))
         assertEquals("1.2亿", HongguoFormatters.compactCount(120_000_000L))
+
+        assertTrue(HongguoFormatters.isValidSeriesId("7100000000000101"))
+        assertFalse(HongguoFormatters.isValidSeriesId("123"))
+        assertFalse(HongguoFormatters.isValidSeriesId("abc12345"))
+
+        assertEquals("4102.0万热度", HongguoFormatters.resolveHeatLabel(41_020_000L, ""))
+        assertEquals("2550万热度", HongguoFormatters.resolveHeatLabel(41_020_000L, "2550万热度"))
+        assertEquals("12.0万热度", HongguoFormatters.resolveHeatLabel(0L, "120000"))
+        assertEquals("平台推荐", HongguoFormatters.resolveHeatLabel(0L, "平台推荐"))
+    }
+
+    @Test
+    fun hongguoPreviewMetaExtractsAndMergesSeriesStats() {
+        val series = Series(
+            id = "7100000000000101",
+            title = "示例短剧",
+            category = "都市",
+            author = "作者甲",
+            episodeCount = 80,
+            rightText = "全80集",
+            status = SeriesStatus.END,
+            contentType = ContentType.SHORT_SERIES,
+            heat = 41_020_000L,
+            playCount = 120_000_000L,
+            followCount = 354_000L,
+            diggCount = 186_000L,
+            subtitles = listOf("都市", "逆袭"),
+            rows = listOf(
+                InfoRow(kind = InfoKind.TWO_ACTORS, text = "演员·张三 李四"),
+                InfoRow(kind = InfoKind.PLOT_TAG, text = "爽剧"),
+            ),
+        )
+        val fromSeries = HongguoFormatters.fromSeries(series)
+        assertEquals("4102.0万热度", fromSeries.displayHeat)
+        assertEquals(120_000_000L, fromSeries.playCount)
+        assertEquals("演员·张三 李四", fromSeries.actors)
+        assertEquals(1, HongguoFormatters.statusBadgeKey(fromSeries.statusCode))
+        assertEquals(1, HongguoFormatters.contentTypeKey(fromSeries.contentTypeCode))
+
+        val rankSeed = HongguoPreviewMeta(
+            seriesId = "7100000000000101",
+            heatLabel = "2550万热度",
+            description = "简介A",
+        )
+        val merged = rankSeed.mergeWith(fromSeries)
+        assertEquals("2550万热度", merged.displayHeat)
+        assertEquals("简介A", merged.description)
+        assertEquals(354_000L, merged.followCount)
+        assertTrue("爽剧" in merged.extraTags)
     }
 
     @Test

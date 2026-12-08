@@ -766,22 +766,24 @@ fun RecommendedVideoCarouselCard(
     }
 
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier
             .width(226.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(16.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
+                    .padding(start = 6.dp, end = 6.dp, top = 6.dp)
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(10.dp)),
             ) {
                 Thumbnail(
                     path = thumbnailPath,
-                    shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                 )
@@ -790,7 +792,7 @@ fun RecommendedVideoCarouselCard(
                         .matchParentSize()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent, Color.Black.copy(alpha = 0.65f)),
+                                listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent, Color.Black.copy(alpha = 0.62f)),
                             ),
                         ),
                 )
@@ -806,7 +808,10 @@ fun RecommendedVideoCarouselCard(
                         text = durationLabel,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(8.dp),
+                            .padding(
+                                end = 8.dp,
+                                bottom = if (progress > 0.01f) 9.dp else 8.dp,
+                            ),
                     )
                 }
                 if (progress > 0.01f) {
@@ -821,7 +826,7 @@ fun RecommendedVideoCarouselCard(
                     )
                 }
             }
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium,

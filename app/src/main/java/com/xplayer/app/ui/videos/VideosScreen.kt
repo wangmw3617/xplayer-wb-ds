@@ -83,6 +83,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xplayer.app.R
+import com.xplayer.app.data.local.HdrType
 import com.xplayer.app.data.local.VideoEntity
 import com.xplayer.app.data.repository.PlaybackRepository
 import com.xplayer.app.data.scanner.MediaScanner
@@ -610,21 +611,21 @@ private fun FolderGridCard(
             Box(
                 modifier = Modifier
                     .size(54.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 if (folder.latestThumbnail != null) {
                     Thumbnail(
                         path = folder.latestThumbnail,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxSize(),
                     )
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(4.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(5.dp))
                             .background(Color.Black.copy(alpha = 0.56f))
                             .padding(3.dp),
                     ) {
@@ -679,57 +680,90 @@ private fun GridVideoCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    Column(
+    val hasBadges = item.resolutionLabel == "4K" ||
+        item.resolutionLabel == "2K" ||
+        item.video.hdrType != HdrType.NONE ||
+        item.codecBadge != null ||
+        item.video.hasAssSubtitle
+    val metaLine = listOfNotNull(
+        item.sizeLabel,
+        item.resolutionLabel.takeIf { it.isNotEmpty() && it != "4K" && it != "2K" },
+    ).joinToString(" · ")
+
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
-        Box {
-            Thumbnail(
-                path = item.video.thumbnailPath,
+        Column {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
-            )
-            GlassOverlayBadge(
-                text = item.durationLabel,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(6.dp),
-            )
-            if (item.progress > 0.01f) {
-                LinearProgressIndicator(
-                    progress = { item.progress.coerceIn(0f, 1f) },
+                    .padding(start = 6.dp, end = 6.dp, top = 6.dp)
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(8.dp)),
+            ) {
+                Thumbnail(
+                    path = item.video.thumbnailPath,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxSize(),
+                )
+                GlassOverlayBadge(
+                    text = item.durationLabel,
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(3.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = Color.White.copy(alpha = 0.22f),
+                        .align(Alignment.BottomEnd)
+                        .padding(
+                            end = 6.dp,
+                            bottom = if (item.progress > 0.01f) 8.dp else 6.dp,
+                        ),
+                )
+                if (item.progress > 0.01f) {
+                    LinearProgressIndicator(
+                        progress = { item.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(3.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.White.copy(alpha = 0.22f),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = item.video.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (hasBadges) {
+                    Spacer(Modifier.height(5.dp))
+                    VideoBadgeRow(
+                        resolutionLabel = item.resolutionLabel,
+                        hdrType = item.video.hdrType,
+                        codecBadge = item.codecBadge,
+                        hasAssSubtitle = item.video.hasAssSubtitle,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = metaLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = item.video.title,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.height(4.dp))
-        VideoBadgeRow(
-            resolutionLabel = item.resolutionLabel,
-            hdrType = item.video.hdrType,
-            codecBadge = item.codecBadge,
-            hasAssSubtitle = item.video.hasAssSubtitle,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = item.sizeLabel,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -743,24 +777,28 @@ private fun ListVideoRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(vertical = 6.dp, horizontal = 4.dp),
+            .padding(vertical = 8.dp, horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.width(132.dp)) {
+        Box(
+            modifier = Modifier
+                .width(132.dp)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(8.dp)),
+        ) {
             Thumbnail(
                 path = item.video.thumbnailPath,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxSize(),
             )
             GlassOverlayBadge(
                 text = item.durationLabel,
                 shape = RoundedCornerShape(5.dp),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(4.dp),
+                    .padding(5.dp),
             )
         }
         Spacer(Modifier.width(12.dp))

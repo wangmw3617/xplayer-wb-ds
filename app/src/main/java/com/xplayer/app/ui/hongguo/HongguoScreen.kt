@@ -94,6 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xplayer.app.R
 import com.xplayer.app.data.hongguo.HongguoFormatters
+import com.xplayer.app.data.hongguo.HongguoPreviewMeta
 import com.xplayer.app.ui.common.rememberAppVM
 import com.xplayer.app.ui.components.EmptyState
 import com.xplayer.app.ui.components.MicroBadge
@@ -112,6 +113,10 @@ private data class SelectedSeriesTarget(
     val title: String,
     val coverUrl: String,
     val meta: String = "",
+    val episodeCount: Int = 0,
+    val heat: String = "",
+    val author: String = "",
+    val description: String = "",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -124,6 +129,7 @@ fun HongguoScreen(
     val activeTab by viewModel.activeTab.collectAsState()
     val searchActive by viewModel.searchActive.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
+    val previewMeta by viewModel.previewMeta.collectAsState()
 
     val snackbar = remember { SnackbarHostState() }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
@@ -283,11 +289,17 @@ fun HongguoScreen(
     }
 
     selectedSeries?.let { target ->
+        val cached = previewMeta[target.id]
+        val heatText = target.heat.ifBlank { cached?.displayHeat.orEmpty() }
         HongguoSeriesSheet(
             seriesId = target.id,
             previewTitle = target.title,
             previewCover = target.coverUrl,
-            previewMeta = target.meta,
+            previewMeta = target.meta.ifBlank { cached?.category.orEmpty() },
+            previewHeat = heatText,
+            previewEpisodeCount = if (target.episodeCount > 0) target.episodeCount else (cached?.episodeCount ?: 0),
+            previewAuthor = target.author.ifBlank { cached?.author.orEmpty() },
+            previewDescription = target.description.ifBlank { cached?.description.orEmpty() },
             onDismiss = { selectedSeries = null },
             onPlayEpisode = onPlayEpisode,
         )
@@ -339,6 +351,7 @@ private fun DiscoverPane(
 ) {
     val selectedChannel by viewModel.selectedChannel.collectAsState()
     val items by viewModel.discoverItems.collectAsState()
+    val previewMeta by viewModel.previewMeta.collectAsState()
     val hasMore by viewModel.discoverHasMore.collectAsState()
     val loading by viewModel.discoverLoading.collectAsState()
     val error by viewModel.discoverError.collectAsState()
@@ -359,6 +372,7 @@ private fun DiscoverPane(
 
         SeriesPosterGrid(
             items = items,
+            previewMeta = previewMeta,
             hasMore = hasMore,
             loading = loading,
             error = error,
@@ -464,7 +478,10 @@ private fun RankingPane(
                                             id = row.seriesId,
                                             title = row.title,
                                             coverUrl = row.coverUrl,
-                                            meta = row.score,
+                                            episodeCount = row.episodeCount,
+                                            heat = row.score,
+                                            author = row.actor,
+                                            description = row.intro,
                                         ),
                                     )
                                 } else if (row.userId.isNotBlank()) {
@@ -560,18 +577,32 @@ private fun RankRowCard(
                 }
                 Spacer(Modifier.height(4.dp))
                 val metaParts = buildList {
-                    item.score.takeIf { it.isNotBlank() }?.let { add(it) }
                     item.episodeCount.takeIf { it > 0 }?.let { add(stringResource(R.string.hongguo_episode_total, it)) }
                     if (item.actor.isNotBlank() && item.title.isNotBlank()) add(item.actor)
                 }
-                if (metaParts.isNotEmpty()) {
-                    Text(
-                        text = metaParts.joinToString(" · "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                if (item.score.isNotBlank() || metaParts.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (item.score.isNotBlank()) {
+                            Icon(
+                                imageVector = XPlayerIcons.Flame,
+                                contentDescription = null,
+                                tint = Color(0xFFFF6D3F),
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Spacer(Modifier.width(3.dp))
+                        }
+                        val combined = buildList {
+                            item.score.takeIf { it.isNotBlank() }?.let { add(it) }
+                            addAll(metaParts)
+                        }
+                        Text(
+                            text = combined.joinToString(" · "),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 val sub = item.details.joinToString(" · ").ifBlank { item.intro }
                 if (sub.isNotBlank()) {
@@ -597,6 +628,7 @@ private fun FilterPane(
     val rows by viewModel.filterRows.collectAsState()
     val selections by viewModel.filterSelections.collectAsState()
     val items by viewModel.filterItems.collectAsState()
+    val previewMeta by viewModel.previewMeta.collectAsState()
     val hasMore by viewModel.filterHasMore.collectAsState()
     val loading by viewModel.filterLoading.collectAsState()
     val error by viewModel.filterError.collectAsState()
@@ -645,6 +677,7 @@ private fun FilterPane(
 
         SeriesPosterGrid(
             items = items,
+            previewMeta = previewMeta,
             hasMore = hasMore,
             loading = loading,
             error = error,
@@ -719,7 +752,10 @@ private fun NewReleasesPane(
                                         id = release.seriesId,
                                         title = release.title,
                                         coverUrl = release.coverUrl,
-                                        meta = release.heat.ifBlank { release.note },
+                                        meta = release.categories.firstOrNull().orEmpty(),
+                                        episodeCount = release.episodeCount,
+                                        heat = release.heat,
+                                        description = release.description,
                                     ),
                                 )
                             },
@@ -793,18 +829,29 @@ private fun NewReleaseCard(
                 }
                 Spacer(Modifier.height(4.dp))
                 val metaParts = buildList {
+                    release.heat.takeIf { it.isNotBlank() }?.let { add(it) }
                     addAll(release.categories.take(2))
                     if (release.episodeCount > 0) add(stringResource(R.string.hongguo_episode_total, release.episodeCount))
-                    release.heat.takeIf { it.isNotBlank() }?.let { add(it) }
                 }
                 if (metaParts.isNotEmpty()) {
-                    Text(
-                        text = metaParts.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (release.heat.isNotBlank()) {
+                            Icon(
+                                imageVector = XPlayerIcons.Flame,
+                                contentDescription = null,
+                                tint = Color(0xFFFF6D3F),
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Spacer(Modifier.width(3.dp))
+                        }
+                        Text(
+                            text = metaParts.joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 val noteText = release.note.ifBlank { release.publishAt }
                 if (noteText.isNotBlank()) {
@@ -835,6 +882,7 @@ private fun NewReleaseCard(
 @Composable
 private fun SeriesPosterGrid(
     items: List<SeriesSummary>,
+    previewMeta: Map<String, HongguoPreviewMeta>,
     hasMore: Boolean,
     loading: Boolean,
     error: String?,
@@ -867,22 +915,40 @@ private fun SeriesPosterGrid(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(items, key = { it.id }) { item ->
+                    val meta = previewMeta[item.id]
+                    val heatText = meta?.displayHeat.orEmpty()
+                    val epCount = meta?.episodeCount?.takeIf { it > 0 } ?: item.episodeCount
+                    val categoryText = meta?.category?.takeIf { it.isNotBlank() } ?: item.category
+                    val subtitle = meta?.rightText?.takeIf { it.isNotBlank() }
+                        ?: if (epCount > 0) {
+                            stringResource(R.string.hongguo_episode_total, epCount)
+                        } else {
+                            item.author
+                        }
+                    val metaLine = meta?.playCount?.takeIf { it > 0L }?.let {
+                        stringResource(R.string.hongguo_plays_value, HongguoFormatters.compactCount(it))
+                    } ?: meta?.author?.takeIf { it.isNotBlank() }
+                        ?: item.author.takeIf { it.isNotBlank() }
+                        ?: meta?.description?.takeIf { it.isNotBlank() }
+                        ?: item.description
                     HongguoPosterCard(
                         title = item.title,
                         coverUrl = item.coverUrl,
-                        badge = item.category,
-                        subtitle = if (item.episodeCount > 0) {
-                            stringResource(R.string.hongguo_episode_total, item.episodeCount)
-                        } else {
-                            item.author
-                        },
+                        badge = categoryText,
+                        subtitle = subtitle,
+                        heatText = heatText,
+                        metaLine = metaLine,
                         onClick = {
                             onOpenSeries(
                                 SelectedSeriesTarget(
                                     id = item.id,
                                     title = item.title,
                                     coverUrl = item.coverUrl,
-                                    meta = item.category,
+                                    meta = categoryText,
+                                    episodeCount = epCount,
+                                    heat = heatText,
+                                    author = meta?.author?.ifBlank { item.author } ?: item.author,
+                                    description = meta?.description?.ifBlank { item.description } ?: item.description,
                                 ),
                             )
                         },
@@ -956,6 +1022,7 @@ private fun HongguoSearchPane(
     val hotLoading by viewModel.hotSearchLoading.collectAsState()
     val suggestions by viewModel.suggestions.collectAsState()
     val results by viewModel.searchResults.collectAsState()
+    val previewMeta by viewModel.previewMeta.collectAsState()
     val hasMore by viewModel.searchHasMore.collectAsState()
     val loading by viewModel.searchLoading.collectAsState()
     val submitted by viewModel.searchSubmitted.collectAsState()
@@ -989,6 +1056,7 @@ private fun HongguoSearchPane(
             }
             SeriesPosterGrid(
                 items = results,
+                previewMeta = previewMeta,
                 hasMore = hasMore,
                 loading = loading,
                 error = error,
@@ -1050,7 +1118,9 @@ private fun HongguoSearchPane(
                                 id = item.seriesId,
                                 title = item.title,
                                 coverUrl = item.coverUrl,
-                                meta = item.heat.ifBlank { item.searchScore },
+                                meta = item.tag,
+                                episodeCount = item.episodeCount,
+                                heat = item.heat.ifBlank { item.searchScore },
                             ),
                         )
                     } else {
@@ -1347,6 +1417,16 @@ private fun PersonWorksSheet(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(state.works, key = { it.seriesId }) { work ->
+                            val workHeat = if (work.heat > 0L) {
+                                "${HongguoFormatters.compactCount(work.heat)}热度"
+                            } else {
+                                ""
+                            }
+                            val workMetaLine = if (work.plays > 0L) {
+                                stringResource(R.string.hongguo_plays_value, HongguoFormatters.compactCount(work.plays))
+                            } else {
+                                work.tags.drop(1).joinToString(" · ").ifBlank { work.description }
+                            }
                             HongguoPosterCard(
                                 title = work.title,
                                 coverUrl = work.coverUrl,
@@ -1356,6 +1436,8 @@ private fun PersonWorksSheet(
                                 } else {
                                     ""
                                 },
+                                heatText = workHeat,
+                                metaLine = workMetaLine,
                                 onClick = {
                                     onOpenSeries(
                                         SelectedSeriesTarget(
@@ -1363,6 +1445,10 @@ private fun PersonWorksSheet(
                                             title = work.title,
                                             coverUrl = work.coverUrl,
                                             meta = work.tags.joinToString(" · "),
+                                            episodeCount = work.episodeCount,
+                                            heat = workHeat,
+                                            author = state.person?.name.orEmpty(),
+                                            description = work.description,
                                         ),
                                     )
                                 },

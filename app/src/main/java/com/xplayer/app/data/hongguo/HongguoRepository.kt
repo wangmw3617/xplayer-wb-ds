@@ -29,6 +29,9 @@ import dev.openhongguo.WorkPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.Locale
@@ -51,6 +54,65 @@ class HongguoRepository(context: Context) {
     private var cachedHomeList: TimedCache<List<SeriesSummary>>? = null
     private val detailCache = LruCache<String, TimedCache<HongguoSeriesDetailBundle>>(32)
 
+    private val previewMetaLock = Any()
+    private val previewMetaStore = object : LinkedHashMap<String, HongguoPreviewMeta>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, HongguoPreviewMeta>): Boolean =
+            size > MAX_PREVIEW_META_CACHE
+    }
+    private val inflightBatchIds = HashSet<String>()
+    private val _previewMeta = MutableStateFlow<Map<String, HongguoPreviewMeta>>(emptyMap())
+    val previewMeta: StateFlow<Map<String, HongguoPreviewMeta>> = _previewMeta.asStateFlow()
+
+    private fun recordPreviewMeta(entries: Collection<HongguoPreviewMeta>) {
+        if (entries.isEmpty()) return
+        synchronized(previewMetaLock) {
+            var changed = false
+            for (entry in entries) {
+                if (entry.seriesId.isBlank()) continue
+                val existing = previewMetaStore[entry.seriesId]
+                val merged = existing?.mergeWith(entry) ?: entry
+                if (merged != existing) {
+                    previewMetaStore[entry.seriesId] = merged
+                    changed = true
+                }
+            }
+            if (changed) {
+                _previewMeta.value = HashMap(previewMetaStore)
+            }
+        }
+    }
+
+    /**
+     * 后台轻量补充列表卡片的热度、播放量、追剧数与完结状态等详情摘要：
+     * 利用 `openhongguo` 原生 `getSeriesBatch`（底层 `multi_video_detail` 批量接口）避免逐项请求触发限流。
+     */
+    suspend fun prefetchPreviewMeta(seriesIds: Collection<String>) = withContext(Dispatchers.IO) {
+        val pending = synchronized(previewMetaLock) {
+            seriesIds.asSequence()
+                .map { it.trim() }
+                .filter { HongguoFormatters.isValidSeriesId(it) }
+                .distinct()
+                .filter { id ->
+                    previewMetaStore[id]?.hasDetailedStats != true && id !in inflightBatchIds
+                }
+                .take(MAX_PREFETCH_BATCH_COUNT)
+                .toList()
+                .also { inflightBatchIds.addAll(it) }
+        }
+        if (pending.isEmpty()) return@withContext
+        try {
+            val details = runCatching { client.getSeriesBatch(pending) }.getOrNull().orEmpty()
+            val mapped = details.mapNotNull { dt ->
+                dt.series?.takeIf { it.id.isNotBlank() }?.let { HongguoFormatters.fromSeries(it) }
+            }
+            recordPreviewMeta(mapped)
+        } finally {
+            synchronized(previewMetaLock) {
+                inflightBatchIds.removeAll(pending.toSet())
+            }
+        }
+    }
+
     suspend fun loadHomeRecommendations(forceRefresh: Boolean = false): Result<List<SeriesSummary>> =
         withContext(Dispatchers.IO) {
             if (!forceRefresh) {
@@ -62,44 +124,91 @@ class HongguoRepository(context: Context) {
                 }
             }
             runCatching {
-                val primary = runCatching { client.discover(DiscoverOptions(channel = "推荐")) }
-                    .getOrNull()
-                    ?.items
-                    .orEmpty()
-                    .filter { it.id.isNotBlank() && it.title.isNotBlank() }
+                coroutineScope {
+                    val discoverDeferred = async {
+                        runCatching { client.discover(DiscoverOptions(channel = "推荐")) }.getOrNull()
+                    }
+                    val rankDeferred = async {
+                        runCatching { client.shortRank(ShortRankQuery()) }.getOrNull()
+                    }
+                    val primary = discoverDeferred.await()
+                        ?.items
+                        .orEmpty()
+                        .filter { it.id.isNotBlank() && it.title.isNotBlank() }
+                    val rankItems = rankDeferred.await()?.items.orEmpty()
+                    if (rankItems.isNotEmpty()) {
+                        recordPreviewMeta(
+                            rankItems.mapNotNull { r ->
+                                r.seriesId.takeIf { it.isNotBlank() }?.let { id ->
+                                    HongguoPreviewMeta(
+                                        seriesId = id,
+                                        heatLabel = r.score.trim(),
+                                        episodeCount = r.episodeCount,
+                                        author = r.actor.trim(),
+                                        description = r.intro.trim(),
+                                        extraTags = r.details,
+                                    )
+                                }
+                            },
+                        )
+                    }
 
-                val items = if (primary.size >= 8) {
-                    primary.take(18)
-                } else {
-                    val rankFallback = runCatching {
-                        client.shortRank(ShortRankQuery()).items
+                    val items = if (primary.size >= 8) {
+                        primary.take(18)
+                    } else {
+                        val rankFallback = rankItems
                             .filter { it.seriesId.isNotBlank() && it.title.isNotBlank() }
                             .map { rank ->
                                 SeriesSummary(
                                     id = rank.seriesId,
                                     title = rank.title,
+                                    description = rank.intro,
                                     coverUrl = rank.coverUrl,
                                     episodeCount = rank.episodeCount,
+                                    author = rank.actor,
                                     category = rank.score.ifBlank { "热播" },
                                 )
                             }
-                    }.getOrDefault(emptyList())
-                    (primary + rankFallback).distinctBy { it.id }.take(18)
-                }
-
-                if (items.isNotEmpty()) {
-                    synchronized(homeCacheLock) {
-                        cachedHomeList = TimedCache(items, System.currentTimeMillis())
+                        (primary + rankFallback).distinctBy { it.id }.take(18)
                     }
+
+                    if (items.isNotEmpty()) {
+                        recordPreviewMeta(
+                            items.map {
+                                HongguoPreviewMeta(
+                                    seriesId = it.id,
+                                    category = it.category.trim(),
+                                    author = it.author.trim(),
+                                    episodeCount = it.episodeCount,
+                                    description = it.description.trim(),
+                                )
+                            },
+                        )
+                        synchronized(homeCacheLock) {
+                            cachedHomeList = TimedCache(items, System.currentTimeMillis())
+                        }
+                    }
+                    items
                 }
-                items
             }
         }
 
     suspend fun discover(channel: String? = null, cursor: String? = null): Result<Page<SeriesSummary>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                client.discover(DiscoverOptions(cursor = cursor?.takeIf { it.isNotBlank() }, channel = channel))
+                client.discover(DiscoverOptions(cursor = cursor?.takeIf { it.isNotBlank() }, channel = channel)).also { page ->
+                    recordPreviewMeta(
+                        page.items.map {
+                            HongguoPreviewMeta(
+                                seriesId = it.id,
+                                category = it.category.trim(),
+                                author = it.author.trim(),
+                                episodeCount = it.episodeCount,
+                                description = it.description.trim(),
+                            )
+                        },
+                    )
+                }
             }
         }
 
@@ -117,7 +226,19 @@ class HongguoRepository(context: Context) {
                     tab = tab?.takeIf { it.isNotBlank() && it != "综合" },
                     filters = filters?.takeIf { it.isNotEmpty() },
                 ),
-            )
+            ).also { page ->
+                recordPreviewMeta(
+                    page.items.map {
+                        HongguoPreviewMeta(
+                            seriesId = it.id,
+                            category = it.category.trim(),
+                            author = it.author.trim(),
+                            episodeCount = it.episodeCount,
+                            description = it.description.trim(),
+                        )
+                    },
+                )
+            }
         }
     }
 
@@ -128,7 +249,23 @@ class HongguoRepository(context: Context) {
     }
 
     suspend fun hotSearch(): Result<HotSearch> = withContext(Dispatchers.IO) {
-        runCatching { client.hotSearch() }
+        runCatching {
+            client.hotSearch().also { hs ->
+                val allHot = hs.guesses + hs.boards.flatMap { it.items }
+                recordPreviewMeta(
+                    allHot.mapNotNull { item ->
+                        item.seriesId.takeIf { it.isNotBlank() }?.let { id ->
+                            HongguoPreviewMeta(
+                                seriesId = id,
+                                heatLabel = item.heat.ifBlank { item.searchScore }.trim(),
+                                episodeCount = item.episodeCount,
+                                extraTags = listOfNotNull(item.tag.takeIf { it.isNotBlank() }),
+                            )
+                        }
+                    },
+                )
+            }
+        }
     }
 
     suspend fun searchCues(): Result<List<String>> = withContext(Dispatchers.IO) {
@@ -147,7 +284,22 @@ class HongguoRepository(context: Context) {
                     board = board?.takeIf { it.isNotBlank() },
                     cursor = cursor?.takeIf { it.isNotBlank() },
                 ),
-            )
+            ).also { ranking ->
+                recordPreviewMeta(
+                    ranking.items.mapNotNull { r ->
+                        r.seriesId.takeIf { it.isNotBlank() }?.let { id ->
+                            HongguoPreviewMeta(
+                                seriesId = id,
+                                heatLabel = r.score.trim(),
+                                episodeCount = r.episodeCount,
+                                author = r.actor.trim(),
+                                description = r.intro.trim(),
+                                extraTags = r.details,
+                            )
+                        }
+                    },
+                )
+            }
         }
     }
 
@@ -165,7 +317,19 @@ class HongguoRepository(context: Context) {
                     selections = selections.takeIf { it.isNotEmpty() },
                     cursor = cursor?.takeIf { it.isNotBlank() },
                 ),
-            )
+            ).also { page ->
+                recordPreviewMeta(
+                    page.items.map {
+                        HongguoPreviewMeta(
+                            seriesId = it.id,
+                            category = it.category.trim(),
+                            author = it.author.trim(),
+                            episodeCount = it.episodeCount,
+                            description = it.description.trim(),
+                        )
+                    },
+                )
+            }
         }
     }
 
@@ -177,13 +341,42 @@ class HongguoRepository(context: Context) {
                         date = date?.takeIf { it.isNotBlank() },
                         cursor = cursor?.takeIf { it.isNotBlank() },
                     ),
-                )
+                ).also { page ->
+                    recordPreviewMeta(
+                        page.items.mapNotNull { r ->
+                            r.seriesId.takeIf { it.isNotBlank() }?.let { id ->
+                                HongguoPreviewMeta(
+                                    seriesId = id,
+                                    heatLabel = r.heat.trim(),
+                                    category = r.categories.firstOrNull().orEmpty(),
+                                    episodeCount = r.episodeCount,
+                                    description = r.description.trim(),
+                                    extraTags = r.categories + listOfNotNull(r.note.takeIf { it.isNotBlank() }),
+                                )
+                            }
+                        },
+                    )
+                }
             }
         }
 
     suspend fun loadRecommendForSeries(seriesId: String): Result<List<SeriesSummary>> =
         withContext(Dispatchers.IO) {
-            runCatching { client.seriesRecommend(seriesId).items }
+            runCatching {
+                client.seriesRecommend(seriesId).items.also { items ->
+                    recordPreviewMeta(
+                        items.map {
+                            HongguoPreviewMeta(
+                                seriesId = it.id,
+                                category = it.category.trim(),
+                                author = it.author.trim(),
+                                episodeCount = it.episodeCount,
+                                description = it.description.trim(),
+                            )
+                        },
+                    )
+                }
+            }
         }
 
     suspend fun loadSeasons(seriesId: String) = withContext(Dispatchers.IO) {
@@ -196,7 +389,24 @@ class HongguoRepository(context: Context) {
                 coroutineScope {
                     val p = async { client.person(userId) }
                     val w = async { client.personWorks(userId, cursor) }
-                    p.await() to w.await()
+                    val person = p.await()
+                    val works = w.await()
+                    recordPreviewMeta(
+                        works.items.mapNotNull { wk ->
+                            wk.seriesId.takeIf { it.isNotBlank() }?.let { id ->
+                                HongguoPreviewMeta(
+                                    seriesId = id,
+                                    heatScore = wk.heat,
+                                    playCount = wk.plays,
+                                    episodeCount = wk.episodeCount,
+                                    author = person.name.trim(),
+                                    description = wk.description.trim(),
+                                    extraTags = wk.tags,
+                                )
+                            }
+                        },
+                    )
+                    person to works
                 }
             }
         }
@@ -208,6 +418,7 @@ class HongguoRepository(context: Context) {
         if (!forceRefresh) {
             detailCache.get(seriesId)?.let { cached ->
                 if (System.currentTimeMillis() - cached.cachedAtMs < DETAIL_CACHE_TTL_MS) {
+                    recordPreviewMeta(listOf(HongguoFormatters.fromSeries(cached.value.series)))
                     return@withContext Result.success(cached.value)
                 }
                 detailCache.remove(seriesId)
@@ -222,6 +433,7 @@ class HongguoRepository(context: Context) {
                     episodes = episodesDeferred.await(),
                 )
                 detailCache.put(seriesId, TimedCache(bundle, System.currentTimeMillis()))
+                recordPreviewMeta(listOf(HongguoFormatters.fromSeries(bundle.series)))
                 bundle
             }
         }
@@ -427,6 +639,8 @@ class HongguoRepository(context: Context) {
     companion object {
         private const val HOME_CACHE_TTL_MS = 10 * 60 * 1000L
         private const val DETAIL_CACHE_TTL_MS = 20 * 60 * 1000L
+        private const val MAX_PREVIEW_META_CACHE = 320
+        private const val MAX_PREFETCH_BATCH_COUNT = 20
         private val RECOVERABLE_DEVICE_ERRORS = setOf(
             ErrorCode.ANONYMOUS_LIMITED,
             ErrorCode.DEVICE_REJECTED,

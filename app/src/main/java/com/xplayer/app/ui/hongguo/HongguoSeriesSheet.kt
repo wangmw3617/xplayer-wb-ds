@@ -42,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,8 +72,10 @@ import com.xplayer.app.ui.components.MicroBadge
 import com.xplayer.app.ui.components.Thumbnail
 import com.xplayer.app.ui.components.frostedSheetContainerColor
 import com.xplayer.app.ui.components.frostedSheetScrimColor
+import com.xplayer.app.ui.icons.XPlayerIcons
 import dev.openhongguo.Album
 import dev.openhongguo.Episode
+import dev.openhongguo.InfoKind
 import dev.openhongguo.SeriesSummary
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -84,14 +87,23 @@ fun HongguoPosterCard(
     coverUrl: String,
     badge: String = "",
     subtitle: String = "",
+    heatText: String = "",
+    metaLine: String = "",
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     cardWidth: Dp? = null,
 ) {
     val widthMod = if (cardWidth != null) Modifier.width(cardWidth) else Modifier.fillMaxWidth()
+    val cleanHeat = heatText.trim()
+    val cleanMeta = metaLine.trim()
+    val footerDetail = listOfNotNull(
+        cleanHeat.takeIf { it.isNotEmpty() },
+        cleanMeta.takeIf { it.isNotEmpty() && !it.equals(cleanHeat, ignoreCase = true) },
+    ).joinToString(" · ")
+
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = modifier.then(widthMod),
     ) {
@@ -103,7 +115,7 @@ fun HongguoPosterCard(
             ) {
                 Thumbnail(
                     path = coverUrl.takeIf { it.isNotBlank() },
-                    shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+                    shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                 )
@@ -112,7 +124,7 @@ fun HongguoPosterCard(
                         .matchParentSize()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent, Color.Black.copy(alpha = 0.65f)),
+                                listOf(Color.Black.copy(alpha = 0.20f), Color.Transparent, Color.Black.copy(alpha = 0.66f)),
                             ),
                         ),
                 )
@@ -138,18 +150,47 @@ fun HongguoPosterCard(
                     )
                 }
             }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(76.dp)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
-            )
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.weight(1f, fill = true))
+                if (footerDetail.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (cleanHeat.isNotEmpty()) {
+                            Icon(
+                                imageVector = XPlayerIcons.Flame,
+                                contentDescription = null,
+                                tint = Color(0xFFFF6D3F),
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Spacer(Modifier.width(3.dp))
+                        }
+                        Text(
+                            text = footerDetail,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (cleanHeat.isNotEmpty()) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (cleanHeat.isNotEmpty()) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -162,6 +203,10 @@ fun HongguoSeriesSheet(
     previewTitle: String = "",
     previewCover: String = "",
     previewMeta: String = "",
+    previewHeat: String = "",
+    previewEpisodeCount: Int = 0,
+    previewAuthor: String = "",
+    previewDescription: String = "",
     onDismiss: () -> Unit,
     onPlayEpisode: (hongguoKey: String, displayTitle: String) -> Unit,
 ) {
@@ -169,11 +214,16 @@ fun HongguoSeriesSheet(
     val container = remember(context) { (context.applicationContext as XPlayerApp).container }
     val repo = container.hongguoRepository
     val playbackRepo = container.playbackRepository
+    val previewMetaMap by repo.previewMeta.collectAsState()
 
     var activeSeriesId by remember(seriesId) { mutableStateOf(seriesId) }
     var activeTitleHint by remember(seriesId) { mutableStateOf(previewTitle) }
     var activeCoverHint by remember(seriesId) { mutableStateOf(previewCover) }
     var activeMetaHint by remember(seriesId) { mutableStateOf(previewMeta) }
+    var activeHeatHint by remember(seriesId) { mutableStateOf(previewHeat) }
+    var activeEpisodeHint by remember(seriesId) { mutableIntStateOf(previewEpisodeCount) }
+    var activeAuthorHint by remember(seriesId) { mutableStateOf(previewAuthor) }
+    var activeDescHint by remember(seriesId) { mutableStateOf(previewDescription) }
 
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -202,7 +252,11 @@ fun HongguoSeriesSheet(
                 }.getOrDefault(emptyList())
             }
             val detailResult = detailDeferred.await()
-            related = recDeferred.await().filter { it.id.isNotBlank() && it.title.isNotBlank() }.take(12)
+            val cleanRelated = recDeferred.await().filter { it.id.isNotBlank() && it.title.isNotBlank() }.take(12)
+            related = cleanRelated
+            if (cleanRelated.isNotEmpty()) {
+                async { repo.prefetchPreviewMeta(cleanRelated.map { it.id }) }
+            }
             seriesHistories = historyDeferred.await()
             detailResult.onSuccess { b ->
                 bundle = b
@@ -223,10 +277,13 @@ fun HongguoSeriesSheet(
     val isDetailLoading = loading || (bundle != null && bundle?.series?.id != activeSeriesId)
     val activeBundle = bundle?.takeIf { it.series.id == activeSeriesId }
     val series = activeBundle?.series
+    val cachedMeta = previewMetaMap[activeSeriesId]
     val episodes = activeBundle?.episodes.orEmpty()
     val shownTitle = series?.title?.takeIf { it.isNotBlank() } ?: activeTitleHint
     val shownCover = series?.coverUrl?.takeIf { it.isNotBlank() } ?: activeCoverHint
-    val shownDesc = series?.description.orEmpty()
+    val shownDesc = series?.description?.takeIf { it.isNotBlank() }
+        ?: cachedMeta?.description?.takeIf { it.isNotBlank() }
+        ?: activeDescHint
     val skeletonColor = rememberHongguoSkeletonColor()
 
     val watchedEpisodeIds = remember(seriesHistories) {
@@ -318,15 +375,48 @@ fun HongguoSeriesSheet(
                     }
                     Spacer(Modifier.height(6.dp))
 
+                    val sheetHeatDisplay = when {
+                        series?.heat != null && series.heat > 0L -> HongguoFormatters.compactCount(series.heat)
+                        cachedMeta?.heatScore != null && cachedMeta.heatScore > 0L -> HongguoFormatters.compactCount(cachedMeta.heatScore)
+                        else -> activeHeatHint.ifBlank { cachedMeta?.heatLabel.orEmpty() }
+                    }.trim()
+                    val effectiveEpCount = series?.episodeCount?.takeIf { it > 0 }
+                        ?: cachedMeta?.episodeCount?.takeIf { it > 0 }
+                        ?: activeEpisodeHint
+                    val effectiveRightText = series?.rightText?.takeIf { it.isNotBlank() }
+                        ?: cachedMeta?.rightText?.takeIf { it.isNotBlank() }
+                    val effectiveCategory = series?.category?.takeIf { it.isNotBlank() }
+                        ?: cachedMeta?.category?.takeIf { it.isNotBlank() }
+                        ?: activeMetaHint.takeIf { it.isNotBlank() && it != sheetHeatDisplay }
+                    val effectiveAuthor = series?.author?.takeIf { it.isNotBlank() }
+                        ?: cachedMeta?.author?.takeIf { it.isNotBlank() }
+                        ?: activeAuthorHint
+                    val statusCode = series?.status?.value ?: cachedMeta?.statusCode ?: -1
+                    val statusLabel = when (HongguoFormatters.statusBadgeKey(statusCode)) {
+                        1 -> stringResource(R.string.hongguo_series_status_end)
+                        2 -> stringResource(R.string.hongguo_series_status_today)
+                        3 -> stringResource(R.string.hongguo_series_status_stopped)
+                        0 -> stringResource(R.string.hongguo_series_status_updating)
+                        else -> ""
+                    }
+                    val typeCode = series?.contentType?.value ?: cachedMeta?.contentTypeCode ?: 0
+                    val contentTypeLabel = when (HongguoFormatters.contentTypeKey(typeCode)) {
+                        1 -> stringResource(R.string.hongguo_type_short_play)
+                        2 -> stringResource(R.string.hongguo_type_comic)
+                        3 -> stringResource(R.string.hongguo_type_movie)
+                        4 -> stringResource(R.string.hongguo_type_teleplay)
+                        5 -> stringResource(R.string.hongguo_type_unreal)
+                        else -> ""
+                    }
+
                     val metaParts = buildList {
-                        series?.category?.takeIf { it.isNotBlank() }?.let { add(it) }
-                        series?.rightText?.takeIf { it.isNotBlank() }?.let { add(it) }
-                            ?: (series?.episodeCount?.takeIf { it > 0 }
-                                ?.let { add(stringResource(R.string.hongguo_episode_total, it)) })
-                        series?.heat?.takeIf { it > 0L }?.let {
-                            add(stringResource(R.string.hongguo_heat_value, HongguoFormatters.compactCount(it)))
+                        if (contentTypeLabel.isNotBlank()) add(contentTypeLabel)
+                        if (!effectiveCategory.isNullOrBlank()) add(effectiveCategory)
+                        if (!effectiveRightText.isNullOrBlank()) {
+                            add(effectiveRightText)
+                        } else if (effectiveEpCount > 0) {
+                            add(stringResource(R.string.hongguo_episode_total, effectiveEpCount))
                         }
-                        if (isEmpty() && activeMetaHint.isNotBlank()) add(activeMetaHint)
                     }
                     if (metaParts.isNotEmpty()) {
                         Text(
@@ -345,18 +435,43 @@ fun HongguoSeriesSheet(
                         )
                     }
 
-                    val subBadges = series?.subtitles.orEmpty().take(3)
+                    val subBadges = buildList {
+                        if (statusLabel.isNotBlank()) add(statusLabel)
+                        val rowTags = series?.rows.orEmpty()
+                            .filter {
+                                it.kind == InfoKind.CATEGORY ||
+                                    it.kind == InfoKind.TAGS ||
+                                    it.kind == InfoKind.PLOT_TAG ||
+                                    it.kind == InfoKind.SCORE ||
+                                    it.kind == InfoKind.RANK_SCORE
+                            }
+                            .map { it.text.trim() }
+                        (series?.subtitles.orEmpty() + rowTags)
+                            .map { it.trim() }
+                            .filter { it.isNotBlank() && !it.contains("热度") && it != effectiveRightText }
+                            .forEach { if (it !in this) add(it) }
+                    }.take(4)
+
                     if (subBadges.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            subBadges.forEach { badge ->
+                            subBadges.forEachIndexed { idx, badge ->
+                                val isStatusPill = idx == 0 && badge == statusLabel
                                 MicroBadge(
                                     text = badge,
-                                    container = MaterialTheme.colorScheme.secondaryContainer,
-                                    content = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    container = if (isStatusPill) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    },
+                                    content = if (isStatusPill) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    },
                                 )
                             }
                         }
@@ -378,6 +493,24 @@ fun HongguoSeriesSheet(
                                     .height(20.dp),
                             )
                         }
+                    }
+
+                    val actorLine = series?.rows.orEmpty()
+                        .firstOrNull { it.kind == InfoKind.TWO_ACTORS && it.text.isNotBlank() }
+                        ?.text?.trim()
+                        ?: cachedMeta?.actors?.takeIf { it.isNotBlank() }
+                        ?: effectiveAuthor.takeIf { it.isNotBlank() }?.let {
+                            stringResource(R.string.hongguo_author_prefix, it)
+                        }.orEmpty()
+                    if (actorLine.isNotBlank()) {
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            text = actorLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
 
                     Spacer(Modifier.height(10.dp))
@@ -409,6 +542,103 @@ fun HongguoSeriesSheet(
                         )
                     }
                 }
+            }
+
+            // 热度 / 播放量 / 追剧数 / 点赞数 数据概览条
+            val effectivePlayCount = series?.playCount?.takeIf { it > 0L } ?: cachedMeta?.playCount ?: 0L
+            val effectiveFollowCount = series?.followCount?.takeIf { it > 0L } ?: cachedMeta?.followCount ?: 0L
+            val effectiveDiggCount = series?.diggCount?.takeIf { it > 0L } ?: cachedMeta?.diggCount ?: 0L
+            val statItems = buildList {
+                if (sheetHeatDisplay.isNotEmpty()) {
+                    val statHeatValue = sheetHeatDisplay.removeSuffix("热度").trim().ifEmpty { sheetHeatDisplay }
+                    add(Triple(stringResource(R.string.hongguo_stat_heat_label), statHeatValue, true))
+                }
+                if (effectivePlayCount > 0L) {
+                    add(Triple(stringResource(R.string.hongguo_stat_plays_label), HongguoFormatters.compactCount(effectivePlayCount), false))
+                }
+                if (effectiveFollowCount > 0L) {
+                    add(Triple(stringResource(R.string.hongguo_stat_follows_label), HongguoFormatters.compactCount(effectiveFollowCount), false))
+                }
+                if (effectiveDiggCount > 0L) {
+                    add(Triple(stringResource(R.string.hongguo_stat_likes_label), HongguoFormatters.compactCount(effectiveDiggCount), false))
+                }
+            }
+            if (statItems.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        statItems.forEach { (label, value, isHeat) ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (isHeat) {
+                                        Icon(
+                                            imageVector = XPlayerIcons.Flame,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFF6D3F),
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Spacer(Modifier.width(3.dp))
+                                    }
+                                    Text(
+                                        text = value,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isHeat) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (isDetailLoading) {
+                Spacer(Modifier.height(14.dp))
+                HongguoSkeletonBox(
+                    shape = RoundedCornerShape(16.dp),
+                    color = skeletonColor,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .height(54.dp),
+                )
+            }
+
+            val recReason = series?.rows.orEmpty()
+                .firstOrNull { it.kind == InfoKind.RECOMMEND_REASON && it.text.isNotBlank() }
+                ?.text?.trim().orEmpty()
+            if (recReason.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = recReason,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
             }
 
             if (shownDesc.isNotBlank()) {
@@ -470,6 +700,10 @@ fun HongguoSeriesSheet(
                                     activeTitleHint = season.title.ifBlank { shownTitle }
                                     activeCoverHint = season.coverUrl.ifBlank { shownCover }
                                     activeMetaHint = ""
+                                    activeHeatHint = ""
+                                    activeEpisodeHint = season.episodeCount
+                                    activeAuthorHint = ""
+                                    activeDescHint = ""
                                 }
                             },
                             label = {
@@ -659,15 +893,20 @@ fun HongguoSeriesSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(related, key = { it.id }) { item ->
+                        val relMeta = previewMetaMap[item.id]
+                        val relHeat = relMeta?.displayHeat.orEmpty()
+                        val relEpCount = relMeta?.episodeCount?.takeIf { it > 0 } ?: item.episodeCount
+                        val relMetaLine = relMeta?.playCount?.takeIf { it > 0L }?.let {
+                            stringResource(R.string.hongguo_plays_value, HongguoFormatters.compactCount(it))
+                        } ?: item.author.takeIf { it.isNotBlank() } ?: item.description
                         HongguoPosterCard(
                             title = item.title,
                             coverUrl = item.coverUrl,
-                            badge = item.category,
-                            subtitle = if (item.episodeCount > 0) {
-                                stringResource(R.string.hongguo_episode_total, item.episodeCount)
-                            } else {
-                                ""
-                            },
+                            badge = relMeta?.category?.ifBlank { item.category } ?: item.category,
+                            subtitle = relMeta?.rightText?.takeIf { it.isNotBlank() }
+                                ?: if (relEpCount > 0) stringResource(R.string.hongguo_episode_total, relEpCount) else "",
+                            heatText = relHeat,
+                            metaLine = relMetaLine,
                             cardWidth = 112.dp,
                             onClick = {
                                 if (item.id != activeSeriesId) {
@@ -675,6 +914,10 @@ fun HongguoSeriesSheet(
                                     activeTitleHint = item.title
                                     activeCoverHint = item.coverUrl
                                     activeMetaHint = item.category
+                                    activeHeatHint = relHeat
+                                    activeEpisodeHint = relEpCount
+                                    activeAuthorHint = item.author
+                                    activeDescHint = item.description
                                     expandDescription = false
                                 }
                             },

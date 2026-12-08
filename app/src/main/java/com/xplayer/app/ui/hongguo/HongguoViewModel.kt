@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.xplayer.app.AppContainer
 import com.xplayer.app.data.hongguo.HongguoFormatters
+import com.xplayer.app.data.hongguo.HongguoPreviewMeta
 import dev.openhongguo.FilterRow
 import dev.openhongguo.HotSearch
 import dev.openhongguo.NewRelease
@@ -43,6 +44,8 @@ data class PersonWorksState(
 class HongguoViewModel(private val container: AppContainer) : ViewModel() {
 
     private val repo = container.hongguoRepository
+
+    val previewMeta: StateFlow<Map<String, HongguoPreviewMeta>> = repo.previewMeta
 
     private val _activeTab = MutableStateFlow(HongguoTab.DISCOVER)
     val activeTab: StateFlow<HongguoTab> = _activeTab.asStateFlow()
@@ -256,6 +259,9 @@ class HongguoViewModel(private val container: AppContainer) : ViewModel() {
                 discoverCursor = page.cursor
                 _discoverHasMore.value = page.hasMore && page.cursor.isNotBlank()
                 _discoverError.value = null
+                if (incoming.isNotEmpty()) {
+                    launch { repo.prefetchPreviewMeta(incoming.map { it.id }) }
+                }
             }.onFailure { err ->
                 _discoverError.value = err.message ?: err.javaClass.simpleName
             }
@@ -398,6 +404,9 @@ class HongguoViewModel(private val container: AppContainer) : ViewModel() {
             filterCursor = page.cursor
             _filterHasMore.value = page.hasMore && page.cursor.isNotBlank()
             _filterError.value = null
+            if (incoming.isNotEmpty()) {
+                viewModelScope.launch { repo.prefetchPreviewMeta(incoming.map { it.id }) }
+            }
         }.onFailure { err ->
             _filterError.value = err.message ?: err.javaClass.simpleName
         }
@@ -574,6 +583,9 @@ class HongguoViewModel(private val container: AppContainer) : ViewModel() {
                 searchCursor = page.cursor
                 _searchHasMore.value = page.hasMore && page.cursor.isNotBlank()
                 _searchError.value = null
+                if (incoming.isNotEmpty()) {
+                    launch { repo.prefetchPreviewMeta(incoming.map { it.id }) }
+                }
             }.onFailure { err ->
                 _searchError.value = err.message ?: err.javaClass.simpleName
             }

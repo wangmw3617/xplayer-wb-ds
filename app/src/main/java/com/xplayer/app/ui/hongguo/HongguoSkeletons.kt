@@ -80,13 +80,13 @@ fun HongguoPosterCardSkeleton(
 ) {
     val widthMod = if (cardWidth != null) Modifier.width(cardWidth) else Modifier.fillMaxWidth()
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = modifier.then(widthMod),
     ) {
         Column {
             HongguoSkeletonBox(
-                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
                 color = skeletonColor,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -95,7 +95,7 @@ fun HongguoPosterCardSkeleton(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(76.dp)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -108,7 +108,14 @@ fun HongguoPosterCardSkeleton(
                 HongguoSkeletonBox(
                     color = skeletonColor,
                     modifier = Modifier
-                        .fillMaxWidth(0.54f)
+                        .fillMaxWidth(0.62f)
+                        .height(13.dp),
+                )
+                Spacer(Modifier.weight(1f))
+                HongguoSkeletonBox(
+                    color = skeletonColor,
+                    modifier = Modifier
+                        .fillMaxWidth(0.48f)
                         .height(11.dp),
                 )
             }

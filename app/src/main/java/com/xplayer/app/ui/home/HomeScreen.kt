@@ -65,6 +65,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xplayer.app.R
+import com.xplayer.app.data.hongguo.HongguoFormatters
 import com.xplayer.app.data.hongguo.HongguoUri
 import com.xplayer.app.data.local.PlaybackHistoryEntity
 import com.xplayer.app.data.local.StreamUrlEntity
@@ -111,6 +112,7 @@ fun HomeScreen(
     val recent by viewModel.recent.collectAsState()
     val localRecommendations by viewModel.localRecommendations.collectAsState()
     val dramaRecommendations by viewModel.dramaRecommendations.collectAsState()
+    val dramaPreviewMeta by viewModel.dramaPreviewMeta.collectAsState()
     val dramaLoading by viewModel.dramaLoading.collectAsState()
     val dramaError by viewModel.dramaError.collectAsState()
 
@@ -262,15 +264,30 @@ fun HomeScreen(
                             key = { "drama:${it.id}" },
                             contentType = { "dramaPoster" },
                         ) { drama ->
+                            val meta = dramaPreviewMeta[drama.id]
+                            val heatText = meta?.displayHeat.orEmpty()
+                            val epCount = meta?.episodeCount?.takeIf { it > 0 } ?: drama.episodeCount
+                            val categoryText = meta?.category?.takeIf { it.isNotBlank() }
+                                ?: drama.category.takeIf { it.isNotBlank() && it != heatText }.orEmpty()
+                            val subtitle = meta?.rightText?.takeIf { it.isNotBlank() }
+                                ?: if (epCount > 0) {
+                                    stringResource(R.string.hongguo_episode_total, epCount)
+                                } else {
+                                    drama.author
+                                }
+                            val metaLine = meta?.playCount?.takeIf { it > 0L }?.let {
+                                stringResource(R.string.hongguo_plays_value, HongguoFormatters.compactCount(it))
+                            } ?: meta?.author?.takeIf { it.isNotBlank() }
+                                ?: drama.author.takeIf { it.isNotBlank() }
+                                ?: meta?.description?.takeIf { it.isNotBlank() }
+                                ?: drama.description
                             HongguoPosterCard(
                                 title = drama.title,
                                 coverUrl = drama.coverUrl,
-                                badge = drama.category,
-                                subtitle = if (drama.episodeCount > 0) {
-                                    stringResource(R.string.hongguo_episode_total, drama.episodeCount)
-                                } else {
-                                    drama.author
-                                },
+                                badge = categoryText,
+                                subtitle = subtitle,
+                                heatText = heatText,
+                                metaLine = metaLine,
                                 cardWidth = 128.dp,
                                 onClick = { selectedDrama = drama },
                             )
@@ -324,11 +341,17 @@ fun HomeScreen(
     }
 
     selectedDrama?.let { drama ->
+        val meta = dramaPreviewMeta[drama.id]
+        val heatText = meta?.displayHeat.orEmpty()
         HongguoSeriesSheet(
             seriesId = drama.id,
             previewTitle = drama.title,
             previewCover = drama.coverUrl,
-            previewMeta = drama.category,
+            previewMeta = meta?.category?.ifBlank { drama.category } ?: drama.category,
+            previewHeat = heatText,
+            previewEpisodeCount = meta?.episodeCount?.takeIf { it > 0 } ?: drama.episodeCount,
+            previewAuthor = meta?.author?.ifBlank { drama.author } ?: drama.author,
+            previewDescription = meta?.description?.ifBlank { drama.description } ?: drama.description,
             onDismiss = { selectedDrama = null },
             onPlayEpisode = onPlayHongguo,
         )
@@ -419,12 +442,13 @@ private fun ContinueWatchingCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Thumbnail(
                 path = thumbnail,
+                shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f),
@@ -494,22 +518,29 @@ private fun RecentCard(
     Column(
         modifier = Modifier
             .width(168.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(14.dp))
             .combinedClickable(onClick = onClick, onLongClick = onRemove)
-            .padding(4.dp),
+            .padding(6.dp),
     ) {
-        Box {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(8.dp)),
+        ) {
             Thumbnail(
                 path = thumbnail,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxSize(),
             )
             GlassOverlayBadge(
                 text = Formatters.duration(entry.durationMs),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(6.dp),
+                    .padding(
+                        end = 5.dp,
+                        bottom = if (entry.progress > 0f) 7.dp else 5.dp,
+                    ),
             )
             if (entry.progress > 0f) {
                 LinearProgressIndicator(
@@ -889,11 +920,11 @@ private fun LatestEmptyCard(onOpenLibrary: () -> Unit) {
 private fun MoreDramasCard(onClick: () -> Unit) {
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier
             .width(120.dp)
-            .height(222.dp),
+            .height(246.dp),
     ) {
         Column(
             modifier = Modifier

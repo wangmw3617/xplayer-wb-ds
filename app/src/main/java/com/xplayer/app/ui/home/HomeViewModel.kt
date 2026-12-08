@@ -3,6 +3,7 @@ package com.xplayer.app.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.xplayer.app.AppContainer
+import com.xplayer.app.data.hongguo.HongguoPreviewMeta
 import com.xplayer.app.data.hongguo.HongguoUri
 import com.xplayer.app.data.local.PlaybackHistoryEntity
 import com.xplayer.app.data.local.StreamUrlEntity
@@ -97,6 +98,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private val _dramaRecommendations = MutableStateFlow<List<SeriesSummary>>(emptyList())
     val dramaRecommendations: StateFlow<List<SeriesSummary>> = _dramaRecommendations.asStateFlow()
 
+    val dramaPreviewMeta: StateFlow<Map<String, HongguoPreviewMeta>> =
+        container.hongguoRepository.previewMeta
+
     private val _dramaLoading = MutableStateFlow(false)
     val dramaLoading: StateFlow<Boolean> = _dramaLoading.asStateFlow()
 
@@ -154,6 +158,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             val result = container.hongguoRepository.loadHomeRecommendations(forceRefresh = forceRefresh)
             result.onSuccess { list ->
                 _dramaRecommendations.value = list
+                if (list.isNotEmpty()) {
+                    launch {
+                        container.hongguoRepository.prefetchPreviewMeta(list.map { it.id })
+                    }
+                }
             }.onFailure { err ->
                 _dramaError.value = err.message ?: err.javaClass.simpleName
             }

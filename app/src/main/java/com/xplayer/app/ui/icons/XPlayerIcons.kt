@@ -273,6 +273,17 @@ object XPlayerIcons {
             Vec("M12,3.4 L14.6,8.8 L20.5,9.6 L16.2,13.8 L17.3,19.7 L12,16.9 L6.7,19.7 L7.8,13.8 L3.5,9.6 L9.4,8.8 z", filled = true),
         )
     }
+
+    /** 热度火苗 */
+    val Flame: ImageVector by lazy {
+        vector(
+            "Flame",
+            Vec(
+                "M12.5,3 C13.5,6.2 17,8.2 17,12.8 A5,5 0 1,1 7,12.8 C7,10.1 8.5,8 9.9,6.6 C9.7,8.4 10.6,9.7 11.4,10.2 C10.8,8 11.2,5.3 12.5,3 z",
+                filled = true,
+            ),
+        )
+    }
 }
 
 private class Vec(val data: String, val filled: Boolean = false, val width: Float = 1.7f)
